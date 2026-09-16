@@ -21,6 +21,10 @@
 
 <div class="auth-container"><div class="auth-card">
 <div class="brand-block"><h1>Ordeli</h1><p>Seller account</p></div>
+<div class="pwa-install-banner" id="pwaInstallBanner" hidden>
+<div><strong>Install Ordeli on this device</strong><p>Works full-screen, loads faster, and works offline.</p></div>
+<button id="pwaInstallButton" type="button" class="secondary-button">Install App</button>
+</div>
 <h2>Log In</h2>
 <p class="auth-subtitle">Continue to your seller account.</p>
 <button class="google-button" id="googleLoginButton" type="button">
@@ -189,6 +193,13 @@
 <h2 id="homeGreeting">Good day!</h2>
 <p id="homeDashboardSubtitle">Your shop is ready. Your operational work will appear here.</p>
 </div>
+</section>
+<section id="gettingStartedCard" class="getting-started-card" hidden>
+<div class="getting-started-head">
+<div><strong>Getting Started</strong><p>Finish these before scanning your first QR code.</p></div>
+<button id="dismissGettingStarted" class="getting-started-dismiss" type="button" aria-label="Dismiss">✕</button>
+</div>
+<ol id="gettingStartedSteps" class="getting-started-steps"></ol>
 </section>
 <section aria-label="Needs attention" class="attention-grid">
 <button class="attention-card" data-dashboard-filter="production" data-dashboard-route="orders" type="button">
@@ -858,6 +869,16 @@
     </div>
     <p id="mapPickerStatus" class="location-status" role="status" aria-live="polite"></p>
   </section>
+
+  <dialog id="installGuideModal" class="install-guide-modal">
+    <div class="install-guide-inner">
+      <div class="install-guide-head">
+        <strong>Install Ordeli</strong>
+        <button id="installGuideClose" class="secondary-button" type="button">Close</button>
+      </div>
+      <div id="installGuideContent"></div>
+    </div>
+  </dialog>
 </div>
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>

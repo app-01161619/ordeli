@@ -8,6 +8,86 @@ import { supabase, readPersistedSession, ensureSupabase } from "./supabase.js";
 const $ = (id) =>
   document.getElementById(id);
 
+// ============================================================
+// PWA INSTALL GUIDE
+// ============================================================
+let deferredInstallPrompt = null;
+const INSTALL_DISMISS_KEY = "ordeli-install-banner-dismissed";
+
+function isStandaloneDisplay() {
+  return window.matchMedia?.("(display-mode: standalone)")?.matches || window.navigator.standalone === true;
+}
+
+function detectInstallPlatform() {
+  const ua = navigator.userAgent || "";
+  const isIOS = /iPad|iPhone|iPod/.test(ua) || (ua.includes("Macintosh") && navigator.maxTouchPoints > 1);
+  const isAndroid = /Android/.test(ua);
+  const isSafari = /^((?!chrome|android|crios|fxios|edgios).)*safari/i.test(ua);
+  const isFirefox = /Firefox|FxiOS/.test(ua);
+  const isMac = /Macintosh/.test(ua) && !isIOS;
+  return { isIOS, isAndroid, isSafari, isFirefox, isMac };
+}
+
+function installInstructionsHtml() {
+  const p = detectInstallPlatform();
+  if (p.isIOS && !p.isSafari) {
+    return `<p><strong>Open this link in Safari first.</strong></p><p>On iPhone/iPad, adding an app to your Home Screen only works from Safari — not Chrome, Firefox, or other browsers.</p><ol><li>Copy this page's link.</li><li>Open Safari and paste the link.</li><li>Follow the Safari steps below.</li></ol>`;
+  }
+  if (p.isIOS && p.isSafari) {
+    return `<p>On iPhone/iPad, install from the Share menu:</p><ol><li>Tap the <strong>Share</strong> icon (square with an arrow) in Safari's toolbar.</li><li>Scroll down and tap <strong>Add to Home Screen</strong>.</li><li>Tap <strong>Add</strong> in the top corner.</li></ol><p>Ordeli will then open full-screen from your Home Screen, just like any other app.</p>`;
+  }
+  if (p.isAndroid && p.isFirefox) {
+    return `<p>On Android Firefox:</p><ol><li>Tap the menu (⋮) in the top right.</li><li>Tap <strong>Install</strong> (or <strong>Add to Home screen</strong>).</li></ol>`;
+  }
+  if (p.isAndroid) {
+    return `<p>Tap the <strong>Install App</strong> button and confirm the prompt. If nothing appears, tap the menu (⋮) in your browser and choose <strong>Install app</strong> or <strong>Add to Home screen</strong>.</p>`;
+  }
+  if (p.isMac && p.isSafari) {
+    return `<p>On a Mac, install from Safari's Share menu:</p><ol><li>Click the <strong>Share</strong> icon in Safari's toolbar.</li><li>Choose <strong>Add to Dock</strong>.</li></ol><p>If you don't see that option, use Chrome or Edge instead — they can install it in one tap.</p>`;
+  }
+  if (p.isFirefox) {
+    return `<p>Firefox on desktop doesn't support installing web apps yet. Use Chrome or Edge for a one-tap install, or bookmark this page for quick access.</p>`;
+  }
+  return `<p>Click the <strong>Install App</strong> button and confirm the prompt. If nothing appears, look for an install icon (⊕ or a monitor-with-arrow icon) at the right edge of your browser's address bar.</p>`;
+}
+
+function updateInstallBannerVisibility() {
+  const banner = $("pwaInstallBanner");
+  if (!banner) return;
+  const dismissed = localStorage.getItem(INSTALL_DISMISS_KEY) === "true";
+  banner.hidden = isStandaloneDisplay() || dismissed;
+}
+
+window.addEventListener("beforeinstallprompt", (event) => {
+  event.preventDefault();
+  deferredInstallPrompt = event;
+  updateInstallBannerVisibility();
+});
+
+window.addEventListener("appinstalled", () => {
+  deferredInstallPrompt = null;
+  localStorage.setItem(INSTALL_DISMISS_KEY, "true");
+  updateInstallBannerVisibility();
+});
+
+$("pwaInstallButton")?.addEventListener("click", async () => {
+  if (deferredInstallPrompt) {
+    deferredInstallPrompt.prompt();
+    const choice = await deferredInstallPrompt.userChoice.catch(() => null);
+    deferredInstallPrompt = null;
+    if (choice?.outcome === "accepted") { updateInstallBannerVisibility(); return; }
+  }
+  $("installGuideContent").innerHTML = installInstructionsHtml();
+  $("installGuideModal")?.showModal();
+});
+$("installGuideClose")?.addEventListener("click", () => $("installGuideModal")?.close());
+$("installGuideModal")?.addEventListener("click", (event) => {
+  if (event.target.id === "installGuideModal") $("installGuideModal").close();
+});
+
+updateInstallBannerVisibility();
+// ============================================================
+
 let sellerToastTimer = null;
 function showToast(message, tone = "success") {
   let toast = $("sellerToast");
@@ -1416,6 +1496,68 @@ function getHomeMotivation(metrics) {
   return "Your shop is ready. Keep building great customer experiences today.";
 }
 
+async function renderGettingStarted(sellerId) {
+  const card = $("gettingStartedCard");
+  if (!card) return;
+  if (localStorage.getItem("ordeli-getting-started-dismissed") === "true") { card.hidden = true; return; }
+
+  const cacheKey = `getting-started:${sellerId}`;
+  let progress;
+  try {
+    if (!runtimeOffline && navigator.onLine) {
+      const [productsRes, stagesRes, qrRes] = await Promise.all([
+        supabase.from("products").select("id", { count: "exact", head: true }).eq("seller_id", sellerId).eq("is_active", true),
+        supabase.from("production_stages").select("id, products!inner(seller_id)", { count: "exact", head: true }).eq("products.seller_id", sellerId),
+        supabase.from("qr_codes").select("id", { count: "exact", head: true }).eq("seller_id", sellerId)
+      ]);
+      progress = {
+        hasProduct: (productsRes.count || 0) > 0,
+        hasStages: (stagesRes.count || 0) > 0,
+        hasQr: (qrRes.count || 0) > 0
+      };
+      await cacheNamed(cacheKey, progress);
+    } else {
+      progress = (await getCachedSnapshot(cacheKey)) || { hasProduct: false, hasStages: false, hasQr: false };
+    }
+  } catch (_) {
+    progress = (await getCachedSnapshot(cacheKey)) || { hasProduct: false, hasStages: false, hasQr: false };
+  }
+
+  const hasPrinted = localStorage.getItem("ordeli-getting-started-printed") === "true";
+  const steps = [
+    { label: "Create your first product", done: progress.hasProduct, route: "products" },
+    { label: "Add production stages to it", done: progress.hasStages, route: "products" },
+    { label: "Generate QR codes for it", done: progress.hasQr, route: "qr" },
+    { label: "Print your QR codes", done: progress.hasQr && hasPrinted, route: "qr" }
+  ];
+
+  if (steps.every(s => s.done)) { card.hidden = true; return; }
+  card.hidden = false;
+
+  const list = $("gettingStartedSteps");
+  list.replaceChildren();
+  steps.forEach((step, index) => {
+    const item = document.createElement("li");
+    item.className = `getting-started-step${step.done ? " is-done" : ""}`;
+    const marker = document.createElement("span");
+    marker.className = "getting-started-marker";
+    marker.textContent = step.done ? "✓" : String(index + 1);
+    const label = document.createElement("span");
+    label.textContent = step.label;
+    item.append(marker, label);
+    if (!step.done) {
+      item.addEventListener("click", () => navigate(step.route));
+      item.style.cursor = "pointer";
+    }
+    list.appendChild(item);
+  });
+}
+
+$("dismissGettingStarted")?.addEventListener("click", () => {
+  localStorage.setItem("ordeli-getting-started-dismissed", "true");
+  $("gettingStartedCard").hidden = true;
+});
+
 async function renderHome(seller) {
   updateSellerTopbars(seller);
   const greeting = $("homeGreeting");
@@ -1424,6 +1566,7 @@ async function renderHome(seller) {
   // Never let a logo/network failure prevent the dashboard from appearing.
   showScreen("home");
   try { await loadHomeLogo(seller.shop_logo_path); } catch (error) { console.warn("Home logo unavailable:", error); }
+  renderGettingStarted(seller.id).catch(() => {});
   try {
     await loadHomeDashboard(seller.id);
   } catch (error) {
@@ -5690,6 +5833,7 @@ async function prepareQrPrintAndPrint() {
 
     $("qrPrintMessage").classList.add("success-message");
     $("qrPrintMessage").textContent = `${qrRows.length} QR pair${qrRows.length === 1 ? "" : "s"} prepared. Opening print dialog…`;
+    localStorage.setItem("ordeli-getting-started-printed", "true");
     await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
     window.print();
   } catch (error) {

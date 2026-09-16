@@ -183,6 +183,30 @@ a:hover {
   line-height: 1.5;
 }
 
+.pwa-install-banner {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 20px;
+  padding: 13px 14px;
+  background: var(--primary-tint-bg);
+  border: 1px solid var(--primary-tint-border);
+  border-radius: var(--radius-md);
+}
+.pwa-install-banner strong { display: block; font-size: 13px; }
+.pwa-install-banner p { margin: 2px 0 0; color: var(--text-muted); font-size: 12px; line-height: 1.4; }
+.pwa-install-banner button { flex: 0 0 auto; padding: 9px 13px; font-size: 13px; white-space: nowrap; }
+
+.install-guide-modal { width: min(92vw, 440px); max-width: 440px; padding: 0; border: 0; border-radius: 16px; background: transparent; }
+.install-guide-modal::backdrop { background: rgba(0, 0, 0, .55); }
+.install-guide-inner { padding: 18px; background: var(--surface); border-radius: 16px; }
+.install-guide-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
+.install-guide-head strong { font-size: 16px; }
+#installGuideContent { color: var(--text); font-size: 14px; line-height: 1.55; }
+#installGuideContent ol { margin: 8px 0 0; padding-left: 20px; }
+#installGuideContent li { margin-bottom: 6px; }
+#installGuideContent p { margin: 0 0 8px; }
+
 
 /* FORMS */
 
@@ -2125,7 +2149,7 @@ a:hover {
   gap: 24px;
   padding: 26px;
   margin: 8px 0 18px;
-  border: 1px solid #e2e6eb;
+  border: 1px solid var(--border);
   border-radius: 18px;
   background: var(--surface);
 }
@@ -2150,6 +2174,23 @@ a:hover {
   color: var(--text-muted);
   line-height: 1.5;
 }
+
+.getting-started-card {
+  margin: 0 0 18px;
+  padding: 16px 18px;
+  border: 1px solid var(--primary-tint-border);
+  border-radius: 16px;
+  background: var(--primary-tint-bg);
+}
+.getting-started-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
+.getting-started-head strong { display: block; font-size: 15px; }
+.getting-started-head p { margin: 3px 0 0; color: var(--text-muted); font-size: 12px; }
+.getting-started-dismiss { padding: 6px 9px; font-size: 12px; background: transparent; color: var(--text-muted); }
+.getting-started-steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.getting-started-step { display: flex; align-items: center; gap: 10px; padding: 9px 11px; background: var(--surface); border-radius: 10px; font-size: 13px; }
+.getting-started-step.is-done { opacity: .6; text-decoration: line-through; }
+.getting-started-marker { flex: 0 0 auto; width: 22px; height: 22px; display: flex; align-items: center; justify-content: center; border-radius: 50%; background: var(--primary-tint-bg); color: var(--primary); font-size: 11px; font-weight: 800; }
+.getting-started-step.is-done .getting-started-marker { background: var(--success-tint-bg); color: var(--success); }
 
 .attention-grid {
   display: grid;
@@ -2199,7 +2240,7 @@ a:hover {
 
 .dashboard-panels {
   display: grid;
-  grid-template-columns: minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1.4fr) minmax(280px, .8fr);
   gap: 18px;
 }
 
@@ -2404,10 +2445,6 @@ a:hover {
   .attention-grid { grid-template-columns: 1fr 1fr; }
   .attention-card { padding: 13px; }
   .attention-icon { width: 36px; height: 36px; }
-  .dashboard-panel .section-heading { align-items: flex-start; flex-direction: column; }
-  .dashboard-panel .section-heading .secondary-button { width: 100%; }
-  .dashboard-order-row { align-items: flex-start; gap: 10px; }
-  .dashboard-order-row > div:first-child { min-width: 0; }
   .orders-toolbar { align-items: stretch; }
   .orders-filter-tabs { width: 100%; overflow-x: auto; flex-wrap: nowrap; padding-bottom: 2px; }
   .orders-filter { flex: 0 0 auto; }
@@ -3887,15 +3924,11 @@ a:hover {
 .settings-logout-button { width:100%; margin-top:12px; }
 html[data-ordeliTextSize="small"] { font-size:14px; }
 html[data-ordeliTextSize="large"] { font-size:17px; }
-body[data-ordeliTextSize="small"] { zoom:.9; }
-body[data-ordeliTextSize="large"] { zoom:1.1; }
-body[data-ordeliFont="inter"] { font-family:Inter,"Segoe UI",ui-sans-serif,system-ui,sans-serif; }
-body[data-ordeliFont="poppins"] { font-family:Poppins,"Century Gothic",ui-sans-serif,system-ui,sans-serif; }
-body[data-ordeliFont="nunito"] { font-family:Nunito,Verdana,ui-sans-serif,system-ui,sans-serif; }
+body[data-ordeliFont="inter"] { font-family:Inter,ui-sans-serif,system-ui,sans-serif; }
+body[data-ordeliFont="poppins"] { font-family:Poppins,ui-sans-serif,system-ui,sans-serif; }
+body[data-ordeliFont="nunito"] { font-family:Nunito,ui-sans-serif,system-ui,sans-serif; }
 body[data-ordeliCompact="true"] .app-container { padding-top:10px; padding-bottom:18px; }
-body[data-ordeliCompact="true"] .dashboard-panel, body[data-ordeliCompact="true"] .production-panel, body[data-ordeliCompact="true"] .order-detail-panel { margin-bottom:10px; padding:14px; }
-body[data-ordeliCompact="true"] .dashboard-panels, body[data-ordeliCompact="true"] .attention-grid, body[data-ordeliCompact="true"] .orders-list { gap:10px; }
-body[data-ordeliCompact="true"] .dashboard-order-list { gap:5px; margin-top:10px; }
+body[data-ordeliCompact="true"] .dashboard-panel, body[data-ordeliCompact="true"] .production-panel, body[data-ordeliCompact="true"] .order-detail-panel { margin-bottom:10px; }
 @media (max-width:760px){ .settings-grid{grid-template-columns:1fr;} .settings-row select{min-width:110px;} }
 
 /* ============================================================
@@ -3978,11 +4011,6 @@ body[data-ordeliCompact="true"] .dashboard-order-list { gap:5px; margin-top:10px
 /* Existing operational cards were authored primarily for the light theme. */
 [data-ordeli-effective-theme="dark"] .production-work-toolbar,
 [data-ordeli-effective-theme="dark"] .production-work-card,
-[data-ordeli-effective-theme="dark"] .production-scanner-panel,
-[data-ordeli-effective-theme="dark"] .production-scanned-item,
-[data-ordeli-effective-theme="dark"] .workflow-intro-card,
-[data-ordeli-effective-theme="dark"] .workflow-card,
-[data-ordeli-effective-theme="dark"] .workflow-editor-heading,
 [data-ordeli-effective-theme="dark"] .team-create-card,
 [data-ordeli-effective-theme="dark"] .team-list-panel,
 [data-ordeli-effective-theme="dark"] .team-member-card,
@@ -4181,25 +4209,12 @@ button.is-loading {
 [data-ordeli-effective-theme="dark"] .map-picker-details > div,
 [data-ordeli-effective-theme="dark"] .production-work-toolbar,
 [data-ordeli-effective-theme="dark"] .production-work-card,
-[data-ordeli-effective-theme="dark"] .production-scanner-panel,
-[data-ordeli-effective-theme="dark"] .production-scanned-item,
 [data-ordeli-effective-theme="dark"] .team-create-card,
 [data-ordeli-effective-theme="dark"] .team-list-panel,
 [data-ordeli-effective-theme="dark"] .team-member-card {
   background: var(--surface) !important;
   color: var(--text) !important;
   border-color: var(--border) !important;
-}
-
-[data-ordeli-effective-theme="dark"] .workflow-intro-card {
-  background: linear-gradient(135deg, #172536, #171b21);
-  border-color: var(--border);
-  box-shadow: 0 10px 30px rgba(0, 0, 0, .24);
-}
-
-[data-ordeli-effective-theme="dark"] .workflow-editor-heading {
-  background: rgba(23, 27, 33, .96);
-  border-bottom-color: var(--border);
 }
 
 [data-ordeli-effective-theme="dark"] .orders-queue-summary,
