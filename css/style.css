@@ -222,6 +222,7 @@ a:hover {
 .pwa-install-banner strong { display: block; font-size: 13px; }
 .pwa-install-banner p { margin: 2px 0 0; color: var(--text-muted); font-size: 12px; line-height: 1.4; }
 .pwa-install-banner button { flex: 0 0 auto; padding: 9px 13px; font-size: 13px; white-space: nowrap; }
+.pwa-install-dismiss { padding: 6px 9px !important; background: transparent !important; color: var(--text-muted) !important; }
 
 .install-guide-modal { width: min(92vw, 440px); max-width: 440px; padding: 0; border: 0; border-radius: 16px; background: transparent; }
 .install-guide-modal::backdrop { background: rgba(0, 0, 0, .55); }
@@ -2175,7 +2176,7 @@ a:hover {
   gap: 24px;
   padding: 26px;
   margin: 8px 0 18px;
-  border: 1px solid var(--border);
+  border: 0;
   border-radius: 18px;
   background: var(--surface);
 }
@@ -2266,7 +2267,7 @@ a:hover {
 
 .dashboard-panels {
   display: grid;
-  grid-template-columns: minmax(0, 1.4fr) minmax(280px, .8fr);
+  grid-template-columns: 1fr;
   gap: 18px;
 }
 
@@ -2274,7 +2275,7 @@ a:hover {
   min-width: 0;
   padding: 20px;
   background: var(--surface);
-  border: 1px solid #e2e6eb;
+  border: 1px solid var(--border);
   border-radius: 16px;
 }
 
@@ -2290,11 +2291,7 @@ a:hover {
 
 .dashboard-panel .section-heading h2,
 .dashboard-panel .section-heading p {
-  margin: 0;
-}
-
-.dashboard-panel .section-heading p {
-  margin-top: 3px;
+  margin: 3px 0 0;
   color: var(--text-muted);
   font-size: 13px;
 }
@@ -3948,13 +3945,19 @@ a:hover {
 .settings-stat-grid span { display:block; color:var(--text-muted,#68727d); font-size:11px; }
 .settings-stat-grid strong { display:block; margin-top:3px; font-size:16px; }
 .settings-logout-button { width:100%; margin-top:12px; }
-html[data-ordeli-text-size="small"] { font-size:14px; }
-html[data-ordeli-text-size="large"] { font-size:17px; }
+html[data-ordeli-text-size="small"] { font-size:13px; }
+html[data-ordeli-text-size="large"] { font-size:19px; }
 body[data-ordeli-font="inter"] { font-family:Inter,ui-sans-serif,system-ui,sans-serif; }
 body[data-ordeli-font="poppins"] { font-family:Poppins,ui-sans-serif,system-ui,sans-serif; }
 body[data-ordeli-font="nunito"] { font-family:Nunito,ui-sans-serif,system-ui,sans-serif; }
-body[data-ordeli-compact="true"] .app-container { padding-top:10px; padding-bottom:18px; }
-body[data-ordeli-compact="true"] .dashboard-panel, body[data-ordeli-compact="true"] .production-panel, body[data-ordeli-compact="true"] .order-detail-panel { margin-bottom:10px; }
+body[data-ordeli-compact="true"] .app-container { padding-top:8px; padding-bottom:14px; }
+body[data-ordeli-compact="true"] .dashboard-panel, body[data-ordeli-compact="true"] .production-panel, body[data-ordeli-compact="true"] .order-detail-panel, body[data-ordeli-compact="true"] .tracking-card { margin-bottom:8px; padding:14px; }
+body[data-ordeli-compact="true"] .dashboard-hero { padding:16px; margin:6px 0 12px; }
+body[data-ordeli-compact="true"] .dashboard-panels { gap:10px; }
+body[data-ordeli-compact="true"] .attention-grid { gap:8px; }
+body[data-ordeli-compact="true"] .section-heading { margin-bottom:10px; }
+body[data-ordeli-compact="true"] .form-group { margin-bottom:11px; }
+body[data-ordeli-compact="true"] button { padding:8px 12px; }
 @media (max-width:760px){ .settings-grid{grid-template-columns:1fr;} .settings-row select{min-width:110px;} }
 
 /* ============================================================

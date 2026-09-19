@@ -15,7 +15,11 @@ let deferredInstallPrompt = null;
 const INSTALL_DISMISS_KEY = "ordeli-install-banner-dismissed";
 
 function isStandaloneDisplay() {
-  return window.matchMedia?.("(display-mode: standalone)")?.matches || window.navigator.standalone === true;
+  const modes = ["standalone", "minimal-ui", "fullscreen", "window-controls-overlay"];
+  if (modes.some(mode => window.matchMedia?.(`(display-mode: ${mode})`)?.matches)) return true;
+  if (window.navigator.standalone === true) return true; // iOS Safari
+  if (document.referrer.startsWith("android-app://")) return true; // Android TWA
+  return false;
 }
 
 function detectInstallPlatform() {
@@ -83,6 +87,13 @@ $("pwaInstallButton")?.addEventListener("click", async () => {
 $("installGuideClose")?.addEventListener("click", () => $("installGuideModal")?.close());
 $("installGuideModal")?.addEventListener("click", (event) => {
   if (event.target.id === "installGuideModal") $("installGuideModal").close();
+});
+$("pwaInstallDismiss")?.addEventListener("click", () => {
+  localStorage.setItem(INSTALL_DISMISS_KEY, "true");
+  updateInstallBannerVisibility();
+});
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible") updateInstallBannerVisibility();
 });
 
 updateInstallBannerVisibility();
