@@ -8,6 +8,18 @@ import { supabase, readPersistedSession, ensureSupabase } from "./supabase.js";
 const $ = (id) =>
   document.getElementById(id);
 
+// The public address used for customer QR cards and shared invite links.
+// Set ORDELI_CONFIG.publicOrigin in js/config.js to pin it to your own domain.
+function publicOrigin() {
+  const configured = String(window.ORDELI_CONFIG?.publicOrigin || "").trim().replace(/\/+$/, "");
+  if (/^https?:\/\/[^\s/]+$/i.test(configured)) return configured;
+  return window.location.origin;
+}
+
+function trackingUrlFor(token) {
+  return `${publicOrigin()}/t/${token}`;
+}
+
 // ============================================================
 // PWA INSTALL GUIDE
 // ============================================================
@@ -115,6 +127,134 @@ function showToast(message, tone = "success") {
   sellerToastTimer = setTimeout(() => { toast.hidden = true; }, 5000);
 }
 
+// ============================================================
+// IN-APP DIALOGS (replace the blocking browser alert/confirm/prompt)
+// ============================================================
+
+function openAppDialog(options = {}) {
+  const {
+    title = "",
+    message = "",
+    confirmText = "OK",
+    cancelText = "Cancel",
+    showCancel = true,
+    danger = false,
+    input = null
+  } = options;
+
+  return new Promise((resolve) => {
+    const previouslyFocused = document.activeElement;
+    const backdrop = document.createElement("div");
+    backdrop.className = "app-dialog-backdrop";
+
+    const dialog = document.createElement("form");
+    dialog.className = "app-dialog";
+    dialog.setAttribute("role", "dialog");
+    dialog.setAttribute("aria-modal", "true");
+    dialog.setAttribute("aria-label", title || String(message).split("\n")[0].slice(0, 80) || "Dialog");
+    dialog.noValidate = true;
+
+    if (title) {
+      const heading = document.createElement("h2");
+      heading.className = "app-dialog-title";
+      heading.textContent = title;
+      dialog.appendChild(heading);
+    }
+
+    const body = document.createElement("p");
+    body.className = "app-dialog-message";
+    body.textContent = String(message ?? "");
+    dialog.appendChild(body);
+
+    let field = null;
+    if (input) {
+      field = document.createElement("input");
+      field.type = input.type || "text";
+      field.className = "app-dialog-input";
+      field.value = input.defaultValue ?? "";
+      field.autocomplete = "off";
+      if (input.placeholder) field.placeholder = input.placeholder;
+      if (input.inputMode) field.inputMode = input.inputMode;
+      dialog.appendChild(field);
+    }
+
+    const actions = document.createElement("div");
+    actions.className = "app-dialog-actions";
+    let cancelButton = null;
+    if (showCancel) {
+      cancelButton = document.createElement("button");
+      cancelButton.type = "button";
+      cancelButton.className = "secondary-button";
+      cancelButton.textContent = cancelText;
+      actions.appendChild(cancelButton);
+    }
+    const okButton = document.createElement("button");
+    okButton.type = "submit";
+    okButton.className = danger ? "danger-button" : "app-dialog-primary";
+    okButton.textContent = confirmText;
+    actions.appendChild(okButton);
+    dialog.appendChild(actions);
+    backdrop.appendChild(dialog);
+
+    const cancelValue = input ? null : false;
+    const onKey = (event) => {
+      if (event.key === "Escape" && showCancel) {
+        event.preventDefault();
+        event.stopPropagation();
+        finish(cancelValue);
+        return;
+      }
+      if (event.key === "Tab") {
+        const focusable = Array.from(dialog.querySelectorAll("input, button")).filter((el) => !el.disabled);
+        if (!focusable.length) return;
+        const first = focusable[0];
+        const last = focusable[focusable.length - 1];
+        if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
+        else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
+      }
+    };
+    const finish = (value) => {
+      document.removeEventListener("keydown", onKey, true);
+      backdrop.remove();
+      try { previouslyFocused?.focus?.(); } catch (_) {}
+      resolve(value);
+    };
+
+    dialog.addEventListener("submit", (event) => {
+      event.preventDefault();
+      finish(input ? field.value : true);
+    });
+    cancelButton?.addEventListener("click", () => finish(cancelValue));
+    backdrop.addEventListener("mousedown", (event) => {
+      if (event.target === backdrop && showCancel) finish(cancelValue);
+    });
+    document.addEventListener("keydown", onKey, true);
+    document.body.appendChild(backdrop);
+    (field || okButton).focus();
+    if (field?.select) field.select();
+  });
+}
+
+// Drop-in replacements: askConfirm(message) -> boolean, askPrompt(message, default) -> string | null.
+function askConfirm(message, options = {}) {
+  return openAppDialog({ ...options, message, input: null, showCancel: true });
+}
+
+function askPrompt(message, defaultValue = "", options = {}) {
+  return openAppDialog({
+    confirmText: "Continue",
+    ...options,
+    message,
+    showCancel: true,
+    input: { defaultValue, ...(options.input || {}) }
+  });
+}
+
+// Non-blocking replacement for appAlert(): shows a toast.
+function appAlert(message) {
+  showToast(String(message ?? ""), "error");
+}
+
 function escapeHtml(value) {
   const div = document.createElement("div");
   div.textContent = value == null ? "" : String(value);
@@ -124,32 +264,64 @@ function escapeHtml(value) {
 const bootFallback = document.getElementById("bootFallback");
 function hideBootFallback() { bootFallback?.classList.add("is-hidden"); }
 
+// Each library is tried from this app's own /vendor folder first (see scripts/vendor-libs.mjs),
+// then from a public CDN. Hosting them yourself makes first use work offline and removes a third-party dependency.
 const EXTERNAL_ASSET_URLS = {
-  qrcode: "https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js",
-  scanner: "https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"
+  qrcode: ["/vendor/qrcode.min.js", "https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"],
+  scanner: ["/vendor/html5-qrcode.min.js", "https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"],
+  leaflet: ["/vendor/leaflet.js", "https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"]
 };
+const LEAFLET_CSS_URLS = ["/vendor/leaflet.css", "https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"];
 const externalAssetPromises = new Map();
-async function ensureExternalScript(key) {
-  if (key === "qrcode" && typeof QRCode !== "undefined") return true;
-  if (key === "scanner" && typeof Html5Qrcode !== "undefined") return true;
-  if (externalAssetPromises.has(key)) return externalAssetPromises.get(key);
-  const url = EXTERNAL_ASSET_URLS[key];
-  if (!url) throw new Error(`Unknown asset: ${key}`);
-  const promise = new Promise((resolve, reject) => {
-    const existing = document.querySelector(`script[data-ordeli-asset="${key}"]`);
-    if (existing) {
-      existing.addEventListener("load", () => resolve(true), { once: true });
-      existing.addEventListener("error", () => reject(new Error(`Unable to load ${key} library.`)), { once: true });
-      return;
-    }
+
+function loadScriptFrom(url, key) {
+  return new Promise((resolve, reject) => {
     const script = document.createElement("script");
     script.src = url;
     script.async = false;
     script.dataset.ordeliAsset = key;
     script.onload = () => resolve(true);
-    script.onerror = () => reject(new Error(`Unable to load ${key} library. Connect to the internet once to cache this feature for offline use.`));
+    script.onerror = () => { script.remove(); reject(new Error(`Unable to load ${url}`)); };
     document.head.appendChild(script);
   });
+}
+
+function loadStylesheetFrom(url) {
+  return new Promise((resolve, reject) => {
+    const link = document.createElement("link");
+    link.rel = "stylesheet";
+    link.href = url;
+    link.dataset.ordeliAsset = "leaflet-css";
+    link.onload = () => resolve(true);
+    link.onerror = () => { link.remove(); reject(new Error(`Unable to load ${url}`)); };
+    document.head.appendChild(link);
+  });
+}
+
+async function ensureExternalScript(key) {
+  if (key === "qrcode" && typeof QRCode !== "undefined") return true;
+  if (key === "scanner" && typeof Html5Qrcode !== "undefined") return true;
+  if (key === "leaflet" && typeof L !== "undefined") return true;
+  if (externalAssetPromises.has(key)) return externalAssetPromises.get(key);
+  const candidates = EXTERNAL_ASSET_URLS[key];
+  if (!candidates?.length) throw new Error(`Unknown asset: ${key}`);
+  const promise = (async () => {
+    let lastError = null;
+    for (const url of candidates) {
+      try {
+        await loadScriptFrom(url, key);
+        if (key === "leaflet") {
+          for (const cssUrl of LEAFLET_CSS_URLS) {
+            try { await loadStylesheetFrom(cssUrl); break; } catch (_) {}
+          }
+        }
+        return true;
+      } catch (error) {
+        lastError = error;
+      }
+    }
+    throw new Error(`Unable to load the ${key} library. Connect to the internet once to cache this feature for offline use.`, { cause: lastError });
+  })();
   externalAssetPromises.set(key, promise);
   try { return await promise; } catch (error) { externalAssetPromises.delete(key); throw error; }
 }
@@ -220,6 +392,29 @@ async function getCachedSnapshot(key) {
     request.onsuccess = () => resolve(request.result?.value ?? null);
     request.onerror = () => resolve(null);
   });
+}
+
+// Removes cached customer data from this device. The unsent offline queue is kept unless told otherwise.
+async function clearLocalSellerCaches({ includeQueue = false, includeQr = false } = {}) {
+  try {
+    const db = await openOfflineDb();
+    if (db) {
+      const stores = [OFFLINE_CACHE_STORE];
+      if (includeQr) stores.push(OFFLINE_QR_STORE);
+      if (includeQueue) stores.push(OFFLINE_QUEUE_STORE);
+      await new Promise((resolve) => {
+        const tx = db.transaction(stores, "readwrite");
+        stores.forEach((name) => tx.objectStore(name).clear());
+        tx.oncomplete = resolve;
+        tx.onerror = resolve;
+        tx.onabort = resolve;
+      });
+    }
+  } catch (error) {
+    console.warn("Local cache cleanup failed:", error);
+  }
+  try { localStorage.removeItem("ordeli-actor-context"); } catch (_) {}
+  try { sessionStorage.clear(); } catch (_) {}
 }
 
 async function cacheNamed(key, value) {
@@ -344,13 +539,111 @@ async function enqueueOfflineProductionStage(payload) {
   return row;
 }
 
+// ---- Offline payments -------------------------------------------------------
+// A payment recorded without a connection is saved on this device and sent later through
+// seller_record_payment_idempotent(), which can never record the same payment twice.
+
+function newClientUuid() {
+  if (crypto?.randomUUID) return crypto.randomUUID();
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  bytes[6] = (bytes[6] & 0x0f) | 0x40;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  const hex = [...bytes].map((b) => b.toString(16).padStart(2, "0"));
+  return `${hex.slice(0, 4).join("")}-${hex.slice(4, 6).join("")}-${hex.slice(6, 8).join("")}-${hex.slice(8, 10).join("")}-${hex.slice(10).join("")}`;
+}
+
+function isMissingRpcError(error) {
+  return error?.code === "PGRST202" || error?.code === "42883" || /could not find the function|does not exist/i.test(String(error?.message || ""));
+}
+
+function isNetworkishError(error) {
+  return !error?.code && /failed to fetch|networkerror|network request failed|load failed|network error/i.test(String(error?.message || error || ""));
+}
+
+async function enqueueOfflinePayment(payload) {
+  const db = await openOfflineDb();
+  if (!db) throw new Error("Offline storage is not available on this device.");
+  const clientPaymentId = payload?.clientPaymentId || newClientUuid();
+  const row = {
+    type: "record_payment",
+    status: "waiting",
+    clientPaymentId,
+    clientOrderId: payload?.orderId || null,
+    deviceId: getOfflineDeviceId(),
+    createdAt: new Date().toISOString(),
+    attempts: 0,
+    payload: { ...payload, clientPaymentId }
+  };
+  await new Promise((resolve, reject) => {
+    const tx = db.transaction(OFFLINE_QUEUE_STORE, "readwrite");
+    tx.objectStore(OFFLINE_QUEUE_STORE).add(row);
+    tx.oncomplete = resolve;
+    tx.onerror = () => reject(tx.error || new Error("Unable to save the payment offline."));
+  });
+  return row;
+}
+
+function queuedPaymentCacheRow(row) {
+  const p = row.payload || {};
+  return {
+    id: `offline-payment:${row.clientPaymentId}`,
+    amount: Number(p.amount),
+    payment_type: "additional",
+    payment_method: p.paymentMethod,
+    proof_status: null,
+    created_at: row.createdAt,
+    _offline: true
+  };
+}
+
+async function addQueuedPaymentToLocalCaches(row) {
+  const orderId = row.payload?.orderId;
+  if (!orderId) return;
+  const pseudo = queuedPaymentCacheRow(row);
+  const summary = (await getCachedSnapshot(`order-payments:${orderId}`)) || [];
+  if (!summary.some((entry) => entry.id === pseudo.id)) await cacheNamed(`order-payments:${orderId}`, [...summary, pseudo]);
+  // The detailed list is only extended when it already exists, so a partial list never hides real payments.
+  const full = await getCachedSnapshot(`order-payments-full:${orderId}`);
+  if (Array.isArray(full) && !full.some((entry) => entry.id === pseudo.id)) await cacheNamed(`order-payments-full:${orderId}`, [...full, pseudo]);
+}
+
+async function removeQueuedPaymentFromLocalCaches(row) {
+  const orderId = row.payload?.orderId;
+  if (!orderId) return;
+  const id = `offline-payment:${row.clientPaymentId}`;
+  for (const key of [`order-payments:${orderId}`, `order-payments-full:${orderId}`]) {
+    const list = await getCachedSnapshot(key);
+    if (Array.isArray(list) && list.some((entry) => entry.id === id)) await cacheNamed(key, list.filter((entry) => entry.id !== id));
+  }
+}
+
+// Adds payments that are still waiting to sync on top of the server's list, so a refresh from the
+// server never makes a saved-but-unsynced payment disappear from the screen.
+async function mergeQueuedPaymentsInto(serverPayments, serverOrderId) {
+  const merged = [...(serverPayments || [])];
+  try {
+    const rows = (await getOfflineQueueRows()).filter((row) => row.type === "record_payment" && ["waiting", "error", "syncing"].includes(row.status));
+    for (const row of rows) {
+      let target = row.payload?.orderId || null;
+      if (String(target || "").startsWith("offline:")) {
+        const parent = await findOfflineCreateRow(String(target).slice("offline:".length));
+        target = parent?.serverResult?.order_id || null;
+      }
+      if (target && target === serverOrderId) merged.push(queuedPaymentCacheRow(row));
+    }
+  } catch (error) {
+    console.warn("Could not merge queued payments into the cache:", error);
+  }
+  return merged;
+}
+
 async function getOfflineQueueRows({ includeFinished = false } = {}) {
   const db = await openOfflineDb();
   if (!db) return [];
   return new Promise(resolve => {
     const request = db.transaction(OFFLINE_QUEUE_STORE, "readonly").objectStore(OFFLINE_QUEUE_STORE).getAll();
     request.onsuccess = () => {
-      const rows = (request.result || []).filter(row => ["create_order", "add_order_item", "finish_production_stage"].includes(row.type));
+      const rows = (request.result || []).filter(row => ["create_order", "add_order_item", "finish_production_stage", "record_payment"].includes(row.type));
       resolve(includeFinished ? rows : rows.filter(row => ["waiting", "error", "syncing"].includes(row.status)));
     };
     request.onerror = () => resolve([]);
@@ -421,7 +714,8 @@ async function reconcileOrderCacheFromServer(serverOrderId) {
   if (paymentsResult.error) throw paymentsResult.error;
   await cacheNamed(`order:${serverOrderId}`, { ...orderResult.data, offline: false, sync_status: "synchronized" });
   await cacheNamed(`order-items:${serverOrderId}`, itemsResult.data || []);
-  await cacheNamed(`order-payments:${serverOrderId}`, paymentsResult.data || []);
+  const paymentsWithQueued = await mergeQueuedPaymentsInto(paymentsResult.data || [], serverOrderId);
+  await cacheNamed(`order-payments:${serverOrderId}`, paymentsWithQueued);
   return { order: orderResult.data, items: itemsResult.data || [], payments: paymentsResult.data || [] };
 }
 
@@ -542,6 +836,29 @@ async function syncOfflineOrders() {
           row.serverResult = { ...(data || {}), order_id: serverOrderId };
           try { await reconcileOrderCacheFromServer(serverOrderId); } catch (refreshError) { console.warn("Order reconciliation after item sync failed; local state retained.", refreshError); }
           if (currentOrderId === p.orderId && String(p.orderId).startsWith("offline:")) currentOrderId = serverOrderId;
+        } else if (row.type === "record_payment") {
+          let serverOrderId = p.orderId || null;
+          if (String(serverOrderId || "").startsWith("offline:")) serverOrderId = await resolveServerOrderId(serverOrderId);
+          if (!serverOrderId) throw new Error("The order is still waiting to sync.");
+          const { data, error } = await supabase.rpc("seller_record_payment_idempotent", {
+            p_client_payment_id: p.clientPaymentId,
+            p_order_id: serverOrderId,
+            p_amount: Number(Number(p.amount).toFixed(2)),
+            p_payment_method: p.paymentMethod,
+            p_payment_type: "additional"
+          });
+          if (error) {
+            if (isMissingRpcError(error)) throw new Error("Saved payments need the latest database update before they can sync. Ask your administrator to run the 20261107_business_ready.sql upgrade.");
+            throw error;
+          }
+          if (!data?.payment_id) throw new Error("The payment was not recorded.");
+          row.serverResult = { ...(data || {}), order_id: serverOrderId };
+          // Mark it finished before refreshing so the refresh does not count it twice.
+          row.status = "synced";
+          row.syncedAt = new Date().toISOString();
+          await updateQueuedOrder(row);
+          try { await reconcileOrderCacheFromServer(serverOrderId); } catch (refreshError) { console.warn("Order reconciliation after payment sync failed; local state retained.", refreshError); }
+          if (currentOrderId === p.orderId && String(p.orderId).startsWith("offline:")) currentOrderId = serverOrderId;
         } else {
           const { data, error } = await supabase.rpc("sync_offline_order_v5", {
             p_client_order_id: row.clientOrderId,
@@ -653,10 +970,29 @@ async function showOfflineSyncRecovery() {
     const item = document.createElement("article");
     item.className = "sync-recovery-item";
     const kind = document.createElement("strong");
-    kind.textContent = row.type === "finish_production_stage" ? "Production stage" : row.type === "add_order_item" ? "Add order item" : "Create order";
+    kind.textContent = row.type === "finish_production_stage" ? "Production stage" : row.type === "add_order_item" ? "Add order item" : row.type === "record_payment" ? `Payment ${formatPrice(row.payload?.amount)}` : "Create order";
     const detail = document.createElement("span");
     detail.textContent = row.lastError || "Synchronization failed.";
     item.append(kind, detail);
+    if (row.type === "record_payment") {
+      const discard = document.createElement("button");
+      discard.type = "button";
+      discard.className = "secondary-button";
+      discard.textContent = "Discard";
+      discard.addEventListener("click", async () => {
+        if (!(await askConfirm("Discard this payment? It will not be recorded.", { danger: true, confirmText: "Discard payment", cancelText: "Keep it" }))) return;
+        row.status = "discarded";
+        await updateQueuedOrder(row);
+        await removeQueuedPaymentFromLocalCaches(row);
+        panel.remove();
+        await updateConnectivityIndicator();
+        if (currentOrderId && getRoute() === "order-detail") {
+          try { await loadOrderDetail(currentOrderId); await loadPayments(currentOrderId); } catch (_) {}
+        }
+        showToast("Payment discarded.", "success");
+      });
+      item.appendChild(discard);
+    }
     list.appendChild(item);
   });
 
@@ -685,10 +1021,19 @@ async function showOfflineSyncRecovery() {
   document.body.appendChild(panel);
 }
 
+let connectivityWasTroubled = false;
+let connectivityFlashTimer = null;
+
 async function updateConnectivityIndicator() {
   const indicator = ensureConnectivityIndicator();
   const online = navigator.onLine;
   const pending = await getPendingSyncCount();
+  // When everything is fine the pill stays out of the way. It shows only while offline or syncing,
+  // and flashes "Back online" for a moment after a reconnect.
+  const needsAttention = !online || pending > 0;
+  const cameBackOnline = !needsAttention && connectivityWasTroubled;
+  connectivityWasTroubled = needsAttention;
+  indicator.classList.toggle("is-quiet", !needsAttention && !cameBackOnline);
   indicator.classList.toggle("is-offline", !online);
   indicator.classList.toggle("is-online", online && pending === 0);
   indicator.classList.toggle("has-pending", pending > 0);
@@ -711,6 +1056,12 @@ async function updateConnectivityIndicator() {
         ? "Sync needs attention · Session"
         : "Sync needs attention";
     indicator.textContent = firstError ? `Sync needs attention · ${pending}` : `Waiting to Sync · ${pending}`;
+    return;
+  }
+  if (cameBackOnline) {
+    indicator.textContent = "Back online";
+    window.clearTimeout(connectivityFlashTimer);
+    connectivityFlashTimer = window.setTimeout(() => indicator.classList.add("is-quiet"), 3000);
     return;
   }
   indicator.textContent = "Online";
@@ -968,6 +1319,32 @@ function navigate(route) {
 }
 
 
+// Screens that belong to the signed-in seller shell show the bottom navigation bar.
+// Focus flows (scanner, new order), production-team screens and sign-in screens do not.
+const BOTTOM_NAV_SCREENS = new Set([
+  "home", "orders", "orderDetail", "events", "updates", "reviews",
+  "settings", "products", "workflow", "qr", "team"
+]);
+const BOTTOM_NAV_ACTIVE = { home: "home", orders: "orders", orderDetail: "orders", events: "events" };
+
+function updateBottomNav(screenName) {
+  const nav = $("bottomNav");
+  if (!nav) return;
+  const visible = BOTTOM_NAV_SCREENS.has(screenName);
+  nav.hidden = !visible;
+  document.body.classList.toggle("has-bottom-nav", visible);
+  if (!visible) return;
+  const active = BOTTOM_NAV_ACTIVE[screenName] || "more";
+  nav.querySelectorAll("[data-nav]").forEach((button) => {
+    const key = button.dataset.nav;
+    const isActive = key === active;
+    button.classList.toggle("is-active", isActive);
+    if (key === "scan") return;
+    if (isActive) button.setAttribute("aria-current", "page");
+    else button.removeAttribute("aria-current");
+  });
+}
+
 function showScreen(route) {
 
   Object.entries(
@@ -987,6 +1364,8 @@ function showScreen(route) {
 
     }
   );
+
+  updateBottomNav(route);
 
 }
 
@@ -1116,11 +1495,10 @@ function shopComplete(
   seller
 ) {
 
+  // Name and address are enough. The map location is optional.
   return Boolean(
     seller?.shop_name?.trim() &&
-    seller?.shop_address?.trim() &&
-    Number.isFinite(Number(seller?.shop_latitude)) &&
-    Number.isFinite(Number(seller?.shop_longitude))
+    seller?.shop_address?.trim()
   );
 
 }
@@ -1590,18 +1968,59 @@ async function renderHome(seller) {
   }
 }
 
+// Orders that are still in progress are always loaded in full, so the "needs attention"
+// counts can never be undercounted on a busy shop. Recently finished orders are added for history.
+const SELLER_ORDER_SELECT = `id,order_number,created_at,cancelled_at,handed_over_at,event_id,fulfillment_type,pickup_status,customers(id,name,phone),order_items(id,product_name,quantity,total_price,workflow_snapshot,cancelled_at,stage_logs(id,stage_order,action,occurred_at),qr_code_id)`;
+const ACTIVE_ORDER_CAP = 1000;
+const PAYMENT_CHUNK_SIZE = 100;
+
+async function fetchPaymentsForOrders(sellerId, orderIds) {
+  const chunks = [];
+  for (let index = 0; index < orderIds.length; index += PAYMENT_CHUNK_SIZE) {
+    chunks.push(orderIds.slice(index, index + PAYMENT_CHUNK_SIZE));
+  }
+  const results = await Promise.all(chunks.map((ids) =>
+    supabase.from("payments")
+      .select("id,order_id,amount,payment_type,proof_status,created_at")
+      .eq("seller_id", sellerId)
+      .in("order_id", ids)
+      .order("created_at", { ascending: false })
+  ));
+  const rows = [];
+  results.forEach((result) => {
+    if (result.error) throw result.error;
+    rows.push(...(result.data || []));
+  });
+  return rows;
+}
+
+async function fetchSellerOrdersAndPayments(sellerId, recentLimit) {
+  const [activeResult, recentResult] = await Promise.all([
+    supabase.from("orders").select(SELLER_ORDER_SELECT)
+      .eq("seller_id", sellerId).is("cancelled_at", null).is("handed_over_at", null)
+      .order("created_at", { ascending: false }).limit(ACTIVE_ORDER_CAP),
+    supabase.from("orders").select(SELLER_ORDER_SELECT)
+      .eq("seller_id", sellerId)
+      .order("created_at", { ascending: false }).limit(recentLimit)
+  ]);
+  if (activeResult.error) throw activeResult.error;
+  if (recentResult.error) throw recentResult.error;
+  const byId = new Map();
+  [...(activeResult.data || []), ...(recentResult.data || [])].forEach((order) => byId.set(order.id, order));
+  const orders = [...byId.values()].sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
+  const payments = await fetchPaymentsForOrders(sellerId, orders.map((order) => order.id));
+  return { orders, payments };
+}
+
 async function loadHomeDashboard(sellerId) {
   const cacheKey = `dashboard:${sellerId}`;
   let snapshot = null;
   if (!runtimeOffline && navigator.onLine) {
     try {
-      const [ordersResult, paymentsResult, eventsResult] = await Promise.all([
-        supabase.from("orders").select(`id,order_number,created_at,cancelled_at,handed_over_at,event_id,fulfillment_type,pickup_status,customers(id,name,phone),order_items(id,product_name,quantity,total_price,workflow_snapshot,cancelled_at,stage_logs(id,stage_order,action,occurred_at),qr_code_id)` ).eq("seller_id", sellerId).order("created_at", { ascending: false }).limit(40),
-        supabase.from("payments").select("id,order_id,amount,payment_type,proof_status,created_at").eq("seller_id", sellerId).order("created_at", { ascending: false }).limit(200),
+      const [ordersAndPayments, eventsResult] = await Promise.all([
+        fetchSellerOrdersAndPayments(sellerId, 40),
         supabase.from("events").select("id,name,location,event_date,start_time,end_time,status").eq("seller_id", sellerId).gte("event_date", new Date().toISOString().slice(0,10)).order("event_date", { ascending: true }).order("start_time", { ascending: true }).limit(20)
       ]);
-      if (ordersResult.error) throw ordersResult.error;
-      if (paymentsResult.error) throw paymentsResult.error;
       if (eventsResult.error) throw eventsResult.error;
       let updates = [];
       try {
@@ -1613,7 +2032,7 @@ async function loadHomeDashboard(sellerId) {
           .limit(100);
         if (!updatesResult.error) updates = updatesResult.data || [];
       } catch (_) {}
-      snapshot = { orders: ordersResult.data || [], payments: paymentsResult.data || [], events: eventsResult.data || [], updates, cachedAt: Date.now() };
+      snapshot = { orders: ordersAndPayments.orders, payments: ordersAndPayments.payments, events: eventsResult.data || [], updates, cachedAt: Date.now() };
       await cacheNamed(cacheKey, snapshot);
     } catch (error) {
       snapshot = await getCachedSnapshot(cacheKey);
@@ -1719,13 +2138,8 @@ async function loadOrders(prefilter = null) {
   let snapshot = null;
   if (!runtimeOffline && navigator.onLine) {
     try {
-      const [ordersResult, paymentsResult] = await Promise.all([
-        supabase.from("orders").select(`id,order_number,created_at,cancelled_at,event_id,fulfillment_type,pickup_status,handed_over_at,customers(id,name,phone),order_items(id,product_name,quantity,total_price,workflow_snapshot,cancelled_at,stage_logs(id,stage_order,action,occurred_at))`).eq("seller_id", user.id).order("created_at", { ascending: false }).limit(200),
-        supabase.from("payments").select("id,order_id,amount,payment_type,proof_status,created_at").eq("seller_id", user.id).order("created_at", { ascending: false }).limit(1000)
-      ]);
-      if (ordersResult.error) throw ordersResult.error;
-      if (paymentsResult.error) throw paymentsResult.error;
-      snapshot = { orders: ordersResult.data || [], payments: paymentsResult.data || [], cachedAt: Date.now() };
+      const ordersAndPayments = await fetchSellerOrdersAndPayments(user.id, 200);
+      snapshot = { orders: ordersAndPayments.orders, payments: ordersAndPayments.payments, cachedAt: Date.now() };
       await cacheNamed(cacheKey, snapshot);
     } catch (error) {
       snapshot = await getCachedSnapshot(cacheKey);
@@ -2372,7 +2786,7 @@ async function openEventOrders(event) {
 
     bulkButton.addEventListener("click", async () => {
       if (!selected.size) return;
-      if (!window.confirm(`Mark ${selected.size} selected order${selected.size === 1 ? "" : "s"} as unclaimed?`)) return;
+      if (!await askConfirm(`Mark ${selected.size} selected order${selected.size === 1 ? "" : "s"} as unclaimed?`)) return;
       bulkButton.disabled = true;
       selectAll.disabled = true;
       bulkMessage.textContent = "Updating pickup status…";
@@ -2928,11 +3342,18 @@ $("shopSetupForm")
         return;
       }
 
-      const shopLatitude = Number($("shopLatitude").value);
-      const shopLongitude = Number($("shopLongitude").value);
-      if (!Number.isFinite(shopLatitude) || shopLatitude < -90 || shopLatitude > 90 || !Number.isFinite(shopLongitude) || shopLongitude < -180 || shopLongitude > 180) {
-        $("shopSetupMessage").textContent = "Shop latitude and longitude are required.";
-        return;
+      // The map location is optional. Either both coordinates are valid, or both are left empty.
+      const latitudeText = $("shopLatitude").value.trim();
+      const longitudeText = $("shopLongitude").value.trim();
+      let shopLatitude = null;
+      let shopLongitude = null;
+      if (latitudeText || longitudeText) {
+        shopLatitude = Number(latitudeText);
+        shopLongitude = Number(longitudeText);
+        if (!latitudeText || !longitudeText || !Number.isFinite(shopLatitude) || shopLatitude < -90 || shopLatitude > 90 || !Number.isFinite(shopLongitude) || shopLongitude < -180 || shopLongitude > 180) {
+          $("shopSetupMessage").textContent = "Enter both latitude and longitude, or leave both empty to skip the map location.";
+          return;
+        }
       }
 
 
@@ -3077,10 +3498,10 @@ $("shopSetupForm")
               address,
 
             shop_latitude:
-              Number($("shopLatitude").value),
+              shopLatitude,
 
             shop_longitude:
-              Number($("shopLongitude").value),
+              shopLongitude,
 
             shop_logo_path:
               logoPath,
@@ -3346,7 +3767,7 @@ function productionTaskCard(task, actor) {
   finish.textContent = "Finish Stage";
   finish.disabled = actor.can_finish_stage === false;
   finish.addEventListener("click", async () => {
-    const note = window.prompt("Optional note for this stage:") || null;
+    const note = await askPrompt("Optional note for this stage:") || null;
     await completeMemberProductionTask(task, note, photo.files?.[0] || null, finish);
   });
 
@@ -3602,7 +4023,7 @@ $("productionRefreshButton")?.addEventListener("click", async () => { try { awai
 $("productionScanButton")?.addEventListener("click", () => startProductionQrScanner());
 $("productionScannerCloseButton")?.addEventListener("click", () => stopProductionQrScanner());
 $("productionManualQrButton")?.addEventListener("click", async () => {
-  const value = window.prompt("Enter the QR tracking URL or token:");
+  const value = await askPrompt("Enter the QR tracking URL or token:");
   if (!value) return;
   try { await showProductionScannedItem(await resolveProductionQr(value)); }
   catch (error) { $("productionScannerMessage").textContent = error?.message || "Unable to resolve that QR."; }
@@ -3680,7 +4101,7 @@ async function renderTeam() {
       toggle.textContent = member.is_active ? "Disable" : "Enable";
       toggle.addEventListener("click", async () => {
         const action = member.is_active ? "disable" : "enable";
-        if (!window.confirm(`${action === "disable" ? "Disable" : "Enable"} ${member.name || "this team member"}?`)) return;
+        if (!await askConfirm(`${action === "disable" ? "Disable" : "Enable"} ${member.name || "this team member"}?`)) return;
         try {
           toggle.disabled = true;
           const { error } = await supabase.rpc("set_production_member_active", { p_member_id: member.id, p_active: !member.is_active });
@@ -3806,7 +4227,7 @@ $("teamMemberForm")?.addEventListener("submit", async event => {
     message.className = "form-message success-message";
 
     if (invite.invite_token) {
-      const inviteUrl = `${window.location.origin}${window.location.pathname}#member-signup/${encodeURIComponent(invite.invite_token)}`;
+      const inviteUrl = `${publicOrigin()}${window.location.pathname}#member-signup/${encodeURIComponent(invite.invite_token)}`;
       const result = document.createElement("div");
       result.className = "team-invite-result";
 
@@ -3857,7 +4278,7 @@ function openHomeMenu() {
   if (!menu) return;
   menu.hidden = false;
   if (backdrop) backdrop.hidden = false;
-  document.querySelectorAll("[data-app-menu-trigger], .app-menu-button").forEach((button) => button.setAttribute("aria-expanded", "true"));
+  document.querySelectorAll("[data-app-menu-trigger], .app-menu-button, [data-nav=\"more\"]").forEach((button) => button.setAttribute("aria-expanded", "true"));
   document.body.classList.add("home-menu-open");
 }
 
@@ -3867,7 +4288,7 @@ function closeHomeMenu() {
   if (!menu) return;
   menu.hidden = true;
   if (backdrop) backdrop.hidden = true;
-  document.querySelectorAll("[data-app-menu-trigger], .app-menu-button").forEach((button) => button.setAttribute("aria-expanded", "false"));
+  document.querySelectorAll("[data-app-menu-trigger], .app-menu-button, [data-nav=\"more\"]").forEach((button) => button.setAttribute("aria-expanded", "false"));
   document.body.classList.remove("home-menu-open");
 }
 
@@ -3894,6 +4315,26 @@ document.addEventListener("click", (event) => {
 });
 document.addEventListener("keydown", (event) => {
   if (event.key === "Escape" && $("homeMenu") && !$("homeMenu").hidden) closeHomeMenu();
+});
+
+$("bottomNav")?.addEventListener("click", (event) => {
+  const button = event.target.closest?.("[data-nav]");
+  if (!button) return;
+  const target = button.dataset.nav;
+  if (target === "more") {
+    if ($("homeMenu")?.hidden) openHomeMenu(); else closeHomeMenu();
+    return;
+  }
+  closeHomeMenu();
+  if (target === "home") navigate("home");
+  else if (target === "orders") { window.__ordeliOrdersFilter = "all"; navigate("orders"); }
+  else if (target === "events") navigate("events");
+  else if (target === "scan") {
+    pendingQrToken = null;
+    pendingProduct = null;
+    pendingAddToOrderId = null;
+    navigate("scanner");
+  }
 });
 
 
@@ -4775,7 +5216,35 @@ function setWorkflowEditorVisible(visible) {
 }
 
 
+const WORKFLOW_TEMPLATES = {
+  print: ["Design & layout", "Printing", "Quality check", "Packing"],
+  invitations: ["Design draft", "Customer approval", "Printing", "Cutting & finishing", "Packing"],
+  acrylic: ["Design", "Laser cutting", "Assembly", "Quality check", "Packing"],
+  stickers: ["Design", "Printing", "Cutting", "Packing"],
+  apparel: ["Cutting fabric", "Sewing", "Finishing", "Quality check", "Packing"],
+  food: ["Preparing", "Baking / cooking", "Decorating", "Packing"],
+  simple: ["Preparing", "Quality check", "Ready to hand over"]
+};
+
+async function applyWorkflowTemplate(key) {
+  const names = WORKFLOW_TEMPLATES[key];
+  if (!names) return;
+  const typedSomething = workflowStages.some((stage) => String(stage.name || "").trim());
+  if (typedSomething && !(await askConfirm("Replace the stages you typed with this template?", { confirmText: "Use template", cancelText: "Keep mine" }))) return;
+  workflowStages = names.map((name, index) => ({ id: null, name, stage_order: index + 1 }));
+  renderWorkflowStages();
+  $("workflowMessage").textContent = "";
+}
+
+document.querySelectorAll("[data-workflow-template]").forEach((button) => {
+  button.addEventListener("click", () => applyWorkflowTemplate(button.dataset.workflowTemplate));
+});
+
 function renderWorkflowStages() {
+
+  // Templates are only offered while the workflow is still unsaved, so existing stages are never overwritten.
+  const templatePanel = $("workflowTemplates");
+  if (templatePanel) templatePanel.hidden = workflowStages.some((stage) => stage.id);
 
   $("stageList")
     .innerHTML =
@@ -5625,15 +6094,15 @@ function createQrSeriesCard(group){
   reserve.disabled = group.available < 1 && group.reservedByDevice < 1;
   reserve.addEventListener("click", async () => {
     if (group.reservedByDevice > 0) {
-      if (!window.confirm(`Release your ${group.reservedByDevice} reserved QR pair(s) from this series?`)) return;
+      if (!await askConfirm(`Release your ${group.reservedByDevice} reserved QR pair(s) from this series?`)) return;
       await releaseOfflineQrReservations(group.productId, group.seriesName);
       return;
     }
     const max = Math.max(1, group.available);
-    const raw = window.prompt(`How many QR pairs do you want to reserve for offline use? (1-${max})`, String(Math.min(10, max)));
+    const raw = await askPrompt(`How many QR pairs do you want to reserve for offline use? (1-${max})`, String(Math.min(10, max)), { input: { inputMode: "numeric" } });
     if (raw === null) return;
     const quantity = Number(raw);
-    if (!Number.isInteger(quantity) || quantity < 1 || quantity > max) { alert(`Enter a whole number between 1 and ${max}.`); return; }
+    if (!Number.isInteger(quantity) || quantity < 1 || quantity > max) { appAlert(`Enter a whole number between 1 and ${max}.`); return; }
     await reserveOfflineQrSeries(group.productId, group.seriesName, quantity);
   });
   actions.appendChild(reserve);
@@ -5645,21 +6114,21 @@ function createQrSeriesCard(group){
   revoke.disabled = group.available < 1;
   revoke.addEventListener("click", async () => {
     if (group.available < 1) return;
-    const code = window.prompt(`Enter the seller code printed on the QR card to revoke it.\n\nSeries: ${group.seriesName}`);
+    const code = await askPrompt(`Enter the seller code printed on the QR card to revoke it.\n\nSeries: ${group.seriesName}`);
     if (code === null) return;
     const normalized = code.trim();
     if (!normalized) return;
-    if (!window.confirm(`Revoke QR code ${normalized}?\n\nA revoked QR cannot be assigned to a new order.`)) return;
+    if (!await askConfirm(`Revoke QR code ${normalized}?\n\nA revoked QR cannot be assigned to a new order.`, { danger: true, confirmText: "Revoke" })) return;
     try {
       const { data, error } = await supabase.rpc("revoke_qr_code", { p_code: normalized });
       if (error) throw error;
       if (!data?.revoked) throw new Error(data?.message || "QR code was not revoked.");
       await refreshOfflineQrCache();
       await loadQrSeries();
-      alert(`QR code ${normalized} was revoked.`);
+      showToast(`QR code ${normalized} was revoked.`, "success");
     } catch (error) {
       console.error("QR revoke failed:", error);
-      alert(error?.message || "Unable to revoke that QR code.");
+      appAlert(error?.message || "Unable to revoke that QR code.");
     }
   });
   actions.appendChild(revoke);
@@ -5882,7 +6351,7 @@ function createQrCard(copyLabel,shopName,productName,qr,customerCopy) {
   product.textContent=productName;
   const qrHolder=document.createElement("div");
   qrHolder.className="qr-code-holder";
-  const qrUrl=`${window.location.origin}/t/${qr.public_token}`;
+  const qrUrl=trackingUrlFor(qr.public_token);
   new QRCode(qrHolder,{text:qrUrl,width:108,height:108,correctLevel:QRCode.CorrectLevel.M});
   card.append(label,shop,product,qrHolder);
   if(customerCopy){
@@ -5943,7 +6412,7 @@ $("scannerManualButton")
     async () => {
 
       const value =
-        window.prompt(
+        await askPrompt(
           "Enter the QR tracking URL or token:"
         );
 
@@ -7212,7 +7681,7 @@ async function renderItemProductionDetail() {
         if (log.note) { const note = document.createElement("p"); note.className = "item-production-stage-note"; note.textContent = log.note; row.appendChild(note); }
         if (log.proof_photo_path) {
           const proof = document.createElement("button"); proof.type="button"; proof.className="secondary-button item-production-proof-button"; proof.textContent="View proof photo";
-          proof.addEventListener("click", async () => { try { const {data,error}=await supabase.storage.from("production-proofs").createSignedUrl(log.proof_photo_path,300); if(error) throw error; if(data?.signedUrl) window.open(data.signedUrl,"_blank","noopener,noreferrer"); } catch(e){ alert(e?.message||"Unable to open the proof photo."); } });
+          proof.addEventListener("click", async () => { try { const {data,error}=await supabase.storage.from("production-proofs").createSignedUrl(log.proof_photo_path,300); if(error) throw error; if(data?.signedUrl) window.open(data.signedUrl,"_blank","noopener,noreferrer"); } catch(e){ appAlert(e?.message||"Unable to open the proof photo."); } });
           row.appendChild(proof);
         }
       } else {
@@ -7257,7 +7726,7 @@ function renderSellerCancellationActions(order, items) {
     button.className = 'secondary-button';
     button.textContent = 'Cancel Item';
     button.addEventListener('click', async () => {
-      const reason = window.prompt(`Cancel ${item.product_name} × ${item.quantity}?\n\nOptional reason:`, 'Seller unable to fulfill');
+      const reason = await askPrompt(`Cancel ${item.product_name} × ${item.quantity}?\n\nOptional reason:`, 'Seller unable to fulfill');
       if (reason === null) return;
       button.disabled = true;
       try {
@@ -7283,9 +7752,9 @@ function renderSellerCancellationActions(order, items) {
   cancelOrder.className = 'danger-button';
   cancelOrder.textContent = 'Cancel Entire Order';
   cancelOrder.addEventListener('click', async () => {
-    const reason = window.prompt(`Cancel Order #${order.order_number}?\n\nOptional reason:`, 'Seller unable to fulfill');
+    const reason = await askPrompt(`Cancel Order #${order.order_number}?\n\nOptional reason:`, 'Seller unable to fulfill');
     if (reason === null) return;
-    if (!window.confirm(`Cancel Order #${order.order_number}? This will cancel every active item in the order.`)) return;
+    if (!await askConfirm(`Cancel Order #${order.order_number}? This will cancel every active item in the order.`, { danger: true, confirmText: "Cancel order", cancelText: "Keep order" })) return;
     cancelOrder.disabled = true;
     try {
       const { error } = await supabase.rpc('seller_cancel_order', {
@@ -7444,11 +7913,14 @@ function getProductionStageStates(workflow, logs) {
       previousFinished = false;
     }
 
+    // "status" is what the dashboard, order queue and production detail screens read.
+    // It was missing, so no order was ever recognised as having finished production.
     return {
       ...stage,
       latest,
       finished,
-      available
+      available,
+      status: finished ? "finished" : (available ? "in_progress" : "upcoming")
     };
 
   });
@@ -7929,7 +8401,7 @@ async function finishProductionStage(
   } catch (error) {
 
     console.error("Finish production stage failed:", error);
-    alert(error?.message || "Unable to finish this production stage.");
+    appAlert(error?.message || "Unable to finish this production stage.");
 
   } finally {
     productionBusyItemId = null;
@@ -7965,7 +8437,7 @@ async function viewProductionProof(path) {
   } catch (error) {
 
     console.error("Proof photo open failed:", error);
-    alert(error?.message || "Unable to open the proof photo.");
+    appAlert(error?.message || "Unable to open the proof photo.");
 
   }
 
@@ -8013,7 +8485,7 @@ async function loadPayments(
     const row = document.createElement("div"); row.className = "payment-row";
     const left = document.createElement("div");
     const title = document.createElement("strong"); title.textContent = paymentMethodLabel(payment.payment_method) !== "Payment" ? paymentMethodLabel(payment.payment_method) : paymentTypeLabel(payment.payment_type);
-    const meta = document.createElement("span"); meta.textContent = formatDate(payment.created_at);
+    const meta = document.createElement("span"); meta.textContent = formatDate(payment.created_at) + (payment._offline ? " · Waiting to sync" : "");
     left.append(title, meta);
     const right = document.createElement("div"); right.className = "payment-row-right";
     const amount = document.createElement("strong"); amount.textContent = formatPrice(payment.amount);
@@ -8078,34 +8550,71 @@ async function recordSellerPayment() {
   const paymentType = "additional";
   const remaining = Math.max(0, Number(currentOrderTotal || 0) - Number(currentOrderPaid || 0));
 
-  if (!currentOrderId) throw new Error("No order selected.");
-  if (!Number.isFinite(amount) || amount <= 0) throw new Error("Enter a payment amount greater than ₱0.00.");
-  if (remaining <= 0) throw new Error("This order is already fully paid.");
-  if (amount > remaining + 0.005) throw new Error(`Payment cannot exceed the remaining balance of ${formatPrice(remaining)}.`);
-  if (!["cash", "bank_transfer", "digital_wallet"].includes(paymentMethod)) throw new Error("Choose a valid payment method.");
+  // Show validation problems on screen (a thrown error here would only reach the console).
+  const reject = (text) => { const target = $("paymentMessage"); if (target) target.textContent = text; };
+  if (!currentOrderId) return reject("No order selected.");
+  if (!Number.isFinite(amount) || amount <= 0) return reject("Enter a payment amount greater than ₱0.00.");
+  if (remaining <= 0) return reject("This order is already fully paid.");
+  if (amount > remaining + 0.005) return reject(`Payment cannot exceed the remaining balance of ${formatPrice(remaining)}.`);
+  if (!["cash", "bank_transfer", "digital_wallet"].includes(paymentMethod)) return reject("Choose a valid payment method.");
 
   const saveButton = $("savePaymentButton");
   setLoading(saveButton, true, "Recording…");
   $("paymentMessage").textContent = "";
 
+  const roundedAmount = Number(amount.toFixed(2));
+  const clientPaymentId = newClientUuid();
+  let savedOffline = false;
+
+  // Saves the payment on this device; it syncs automatically and can never be recorded twice.
+  const queuePayment = async () => {
+    const row = await enqueueOfflinePayment({ orderId: currentOrderId, amount: roundedAmount, paymentMethod, clientPaymentId });
+    await addQueuedPaymentToLocalCaches(row);
+    await updateConnectivityIndicator();
+    savedOffline = true;
+  };
+
   try {
-    const { data, error } = await supabase.rpc("seller_record_payment", {
-      p_order_id: currentOrderId,
-      p_amount: Number(amount.toFixed(2)),
-      p_payment_type: paymentType
-    });
-    if (error) throw error;
-    if (!data?.payment_id) throw new Error("The payment was not recorded.");
-    const { error: paymentMethodError } = await supabase.rpc("set_seller_payment_method", {
-      p_payment_id: data.payment_id,
-      p_payment_method: paymentMethod
-    });
-    if (paymentMethodError) throw paymentMethodError;
+    const orderIsStillOffline = String(currentOrderId).startsWith("offline:");
+    if (orderIsStillOffline || runtimeOffline || !navigator.onLine) {
+      await queuePayment();
+    } else {
+      const result = await supabase.rpc("seller_record_payment_idempotent", {
+        p_client_payment_id: clientPaymentId,
+        p_order_id: currentOrderId,
+        p_amount: roundedAmount,
+        p_payment_method: paymentMethod,
+        p_payment_type: paymentType
+      });
+      if (result.error && isMissingRpcError(result.error)) {
+        // The database upgrade is not installed yet: use the original two-step recording.
+        const { data, error } = await supabase.rpc("seller_record_payment", {
+          p_order_id: currentOrderId,
+          p_amount: roundedAmount,
+          p_payment_type: paymentType
+        });
+        if (error) throw error;
+        if (!data?.payment_id) throw new Error("The payment was not recorded.");
+        const { error: paymentMethodError } = await supabase.rpc("set_seller_payment_method", {
+          p_payment_id: data.payment_id,
+          p_payment_method: paymentMethod
+        });
+        if (paymentMethodError) throw paymentMethodError;
+      } else if (result.error && isNetworkishError(result.error)) {
+        // The connection dropped mid-request. Retrying with the same id is safe, so keep it for later.
+        await queuePayment();
+      } else if (result.error) {
+        throw result.error;
+      } else if (!result.data?.payment_id) {
+        throw new Error("The payment was not recorded.");
+      }
+    }
 
     closePaymentEditor();
+    if (savedOffline) showToast("Payment saved on this device. It will sync when you are back online.", "success");
     await loadOrderDetail(currentOrderId);
     await loadPayments(currentOrderId);
-    if (typeof loadDashboard === "function") loadDashboard(true).catch(() => {});
+    if (!savedOffline && typeof loadDashboard === "function") loadDashboard(true).catch(() => {});
   } catch (error) {
     console.error("Seller payment recording failed:", error);
     $("paymentMessage").textContent = error?.message || "Unable to record payment.";
@@ -8119,7 +8628,7 @@ $("cancelPaymentButton")?.addEventListener("click", closePaymentEditor);
 $("savePaymentButton")?.addEventListener("click", recordSellerPayment);
 
 async function viewCustomerPaymentProof(payment) {
-  if (!payment?.proof_path) { alert("This payment has no proof image."); return; }
+  if (!payment?.proof_path) { appAlert("This payment has no proof image."); return; }
   try {
     const { data, error } = await supabase.storage.from("payment-proofs").createSignedUrl(payment.proof_path, 300);
     if (error) throw error;
@@ -8127,12 +8636,12 @@ async function viewCustomerPaymentProof(payment) {
     window.open(data.signedUrl, "_blank", "noopener,noreferrer");
   } catch (error) {
     console.error("Payment proof open failed:", error);
-    alert(error?.message || "Unable to open payment proof.");
+    appAlert(error?.message || "Unable to open payment proof.");
   }
 }
 
 async function reviewCustomerPayment(payment, decision) {
-  const message = decision === "rejected" ? prompt("Reason for rejecting this payment proof (optional):", "") : null;
+  const message = decision === "rejected" ? await askPrompt("Reason for rejecting this payment proof (optional):", "") : null;
   if (decision === "rejected" && message === null) return;
   try {
     const session = await getSession();
@@ -8155,7 +8664,7 @@ async function reviewCustomerPayment(payment, decision) {
     if (typeof loadDashboard === "function") loadDashboard(true).catch(() => {});
   } catch (error) {
     console.error("Payment review failed:", error);
-    alert(error?.message || "Unable to update payment proof.");
+    appAlert(error?.message || "Unable to update payment proof.");
   }
 }
 
@@ -8391,7 +8900,7 @@ function openBranchEditor(branch=null) {
 }
 function closeBranchEditor(){ const f=$("branchForm"); if(!f) return; f.hidden=true; f.reset(); $("branchMessage").textContent=""; $("branchId").value=""; $("saveBranchButton").textContent="Save Branch"; }
 async function deleteBranch(branch){
-  if(!window.confirm(`Remove ${branch.name}? Existing orders using this branch will keep their saved location.`)) return;
+  if(!await askConfirm(`Remove ${branch.name}? Existing orders using this branch will keep their saved location.`)) return;
   try { const {error}=await supabase.from("seller_branches").update({is_active:false,updated_at:new Date().toISOString()}).eq("id",branch.id).eq("seller_id",(await getCurrentUser()).id); if(error) throw error; await refreshSellerBranches(); } catch(error){ $("branchMessage").textContent=error.message||"Unable to remove branch."; }
 }
 $("addBranchButton")?.addEventListener("click",()=>openBranchEditor());
@@ -8430,18 +8939,23 @@ function captureGeolocation(latId, longId, messageId, onComplete) {
   );
 }
 
-function openMapPicker(target) {
+async function openMapPicker(target) {
   const modal = $("mapPickerModal");
+  try { await ensureExternalScript("leaflet"); } catch (error) { console.warn("Leaflet could not be loaded:", error); }
   if (!modal || typeof L === "undefined") {
-    if (target === "shop") { $("shopSetupMessage").textContent = "Map picker is unavailable right now. Please refresh the page."; }
-    else { $("branchMessage").textContent = "Map picker is unavailable right now. Please refresh the page."; }
+    const unavailable = "The map needs an internet connection the first time. Connect and try again, or type the coordinates instead.";
+    if (target === "shop") { $("shopSetupMessage").textContent = unavailable; }
+    else { $("branchMessage").textContent = unavailable; }
     return;
   }
   locationPickerState.target = target;
   const latId = target === "shop" ? "shopLatitude" : "branchLatitude";
   const longId = target === "shop" ? "shopLongitude" : "branchLongitude";
-  const lat = Number($(latId).value);
-  const lng = Number($(longId).value);
+  // Empty fields must not count as 0,0 (Number("") is 0), or the map would open in the middle of the ocean.
+  const latText = $(latId).value.trim();
+  const lngText = $(longId).value.trim();
+  const lat = latText === "" ? NaN : Number(latText);
+  const lng = lngText === "" ? NaN : Number(lngText);
   const hasCoords = Number.isFinite(lat) && Number.isFinite(lng);
   const initial = hasCoords ? [lat, lng] : [14.5995, 120.9842];
   locationPickerState.lat = initial[0];
@@ -8459,7 +8973,10 @@ function openMapPicker(target) {
         maxZoom: 20,
         attribution: "&copy; OpenStreetMap contributors"
       }).addTo(locationPickerState.map);
-      locationPickerState.marker = L.marker(initial, { draggable: false }).addTo(locationPickerState.map);
+      // A pin drawn with CSS: Leaflet's default pin is an image served from unpkg.com, which the
+      // security policy blocks, so the map would show no pin at all.
+      const pinIcon = L.divIcon({ className: "map-pin-icon", html: '<span class="map-pin-dot"></span>', iconSize: [30, 38], iconAnchor: [15, 36] });
+      locationPickerState.marker = L.marker(initial, { draggable: false, icon: pinIcon, keyboard: false, interactive: false }).addTo(locationPickerState.map);
       locationPickerState.map.on("move", updateMapPickerFromCenter);
     } else {
       locationPickerState.map.setView(initial, 17);
@@ -8753,13 +9270,13 @@ function paymentTypeLabel(value) {
     balance: "Payment",
     cash: "Cash",
     bank_transfer: "Bank Transfer",
-    digital_wallet: "Digital Wallet"
+    digital_wallet: "E-wallet (GCash, Maya)"
   };
   return labels[value] || "Payment";
 }
 
 function paymentMethodLabel(value) {
-  return ({ cash: "Cash", bank_transfer: "Bank Transfer", digital_wallet: "Digital Wallet" })[value] || "Payment";
+  return ({ cash: "Cash", bank_transfer: "Bank Transfer", digital_wallet: "E-wallet (GCash, Maya)" })[value] || "Payment";
 }
 
 
@@ -8795,6 +9312,7 @@ async function logout() {
 
     window.__ordeliOrdersSnapshot = null;
     window.__ordeliOrdersFilter = "all";
+    await clearLocalSellerCaches();
 
     editingProductId =
       null;
@@ -8813,7 +9331,7 @@ async function logout() {
     );
 
 
-    alert(
+    appAlert(
       "Unable to log out. Please try again."
     );
 
@@ -8928,6 +9446,10 @@ async function renderSettingsSync() {
   if ($("settingsLastCheck")) $("settingsLastCheck").textContent = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
   const dot=$("settingsConnectionDot"); if (dot) dot.dataset.online=online ? "true" : "false";
 }
+$("settingsSyncDetailsButton")?.addEventListener("click", () => {
+  showOfflineSyncRecovery().catch((error) => console.warn("Sync recovery panel failed:", error));
+});
+
 $("settingsSyncNowButton")?.addEventListener("click", async (event) => {
   const button = event.currentTarget;
   try {
@@ -9081,6 +9603,94 @@ $("settingsPasswordForm")?.addEventListener("submit", async (event) => {
   try { setLoading(button,true,"Updating…"); const {error}=await supabase.auth.updateUser({password}); if(error) throw error; event.target.reset(); message.className="form-message success-message"; message.textContent="Password updated successfully."; } catch(error) { message.textContent=error?.message||"Unable to update password."; } finally { setLoading(button,false); }
 });
 $("settingsLogoutButton")?.addEventListener("click", async () => { await logout(); });
+
+// ------------------------------------------------------------------------
+// PRIVACY & ACCOUNT
+// ------------------------------------------------------------------------
+
+function supportMailto(subject, body) {
+  const email = String(window.ORDELI_CONFIG?.supportEmail || "").trim();
+  if (!email) return null;
+  return `mailto:${email}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+}
+
+(() => {
+  const link = $("settingsSupportLink");
+  const href = supportMailto("Ordeli support", "");
+  if (link && href) { link.href = href; link.hidden = false; }
+})();
+
+async function deleteMyAccount() {
+  const message = $("settingsDeleteMessage");
+  const button = $("settingsDeleteAccountButton");
+  if (message) { message.textContent = ""; message.className = "form-message"; }
+  if (runtimeOffline || !navigator.onLine) {
+    showToast("You need to be online to delete your account.", "error");
+    return;
+  }
+
+  const pending = await getPendingSyncCount().catch(() => 0);
+  const unsynced = pending > 0
+    ? `\n\nYou also have ${pending} unsynced offline action${pending === 1 ? "" : "s"} that will be lost. Let them sync first if you can.`
+    : "";
+  const proceed = await askConfirm(
+    "Delete your Ordeli account?\n\nThis permanently removes your shop, products, QR codes, orders, customers, payments, photos and team logins. It cannot be undone." + unsynced,
+    { danger: true, confirmText: "Continue", cancelText: "Keep my account" }
+  );
+  if (!proceed) return;
+
+  const typed = await askPrompt("To confirm, type DELETE in capital letters.", "", {
+    danger: true,
+    confirmText: "Delete forever",
+    input: { placeholder: "DELETE" }
+  });
+  if (typed === null) return;
+  if (typed.trim() !== "DELETE") {
+    showToast("Your account was not deleted because the confirmation did not match.", "error");
+    return;
+  }
+
+  setLoading(button, true, "Deleting…");
+  try {
+    const { data } = await supabase.auth.getSession();
+    const session = data?.session;
+    if (!session?.access_token) throw new Error("Please sign in again, then retry.");
+
+    const response = await fetch("/api/delete-account", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "Authorization": `Bearer ${session.access_token}` },
+      body: JSON.stringify({ confirm: "DELETE" })
+    });
+    const result = await response.json().catch(() => ({}));
+
+    if (response.ok && result.ok) {
+      await clearLocalSellerCaches({ includeQueue: true, includeQr: true });
+      try { await supabase.auth.signOut(); } catch (_) {}
+      try { Object.keys(localStorage).filter((key) => /^sb-.+-auth-token$/.test(key)).forEach((key) => localStorage.removeItem(key)); } catch (_) {}
+      await openAppDialog({ title: "Account deleted", message: "Your Ordeli account and shop data were deleted. Thank you for using Ordeli.", showCancel: false });
+      navigate("login");
+      return;
+    }
+
+    if (result.code === "disabled" || result.code === "not_installed") {
+      const href = supportMailto("Delete my Ordeli account", `Please delete my Ordeli account and all of its data.\n\nAccount email: ${session.user?.email || ""}`);
+      if (href && await askConfirm("Instant deletion is not available yet. Send a deletion request to support by email instead?", { confirmText: "Write the email", cancelText: "Not now" })) {
+        window.location.href = href;
+      } else if (!href) {
+        showToast("Instant deletion is not available yet. Please contact support to delete your account.", "error");
+      }
+      return;
+    }
+    throw new Error(result.error || "Unable to delete the account right now.");
+  } catch (error) {
+    console.error("Account deletion failed:", error);
+    if (message) message.textContent = error?.message || "Unable to delete the account right now.";
+  } finally {
+    resetButton(button, "Delete my account");
+  }
+}
+
+$("settingsDeleteAccountButton")?.addEventListener("click", deleteMyAccount);
 
 
 

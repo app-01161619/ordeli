@@ -24,13 +24,33 @@ let client = null;
 let clientPromise = null;
 const pendingAuthListeners = new Set();
 
+function loadScript(src) {
+  return new Promise((resolve, reject) => {
+    const script = document.createElement("script");
+    script.src = src;
+    script.async = true;
+    script.onload = () => resolve(true);
+    script.onerror = () => { script.remove(); reject(new Error(`Unable to load ${src}`)); };
+    document.head.appendChild(script);
+  });
+}
+
+// Prefer the copy hosted with the app (created by scripts/vendor-libs.mjs); fall back to the public CDN.
+async function loadSupabaseModule() {
+  try {
+    if (!window.supabase?.createClient) await loadScript("/vendor/supabase.umd.js");
+    if (window.supabase?.createClient) return { createClient: window.supabase.createClient };
+  } catch (_) {}
+  return import("https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.115.0/+esm");
+}
+
 async function ensureSupabase() {
   if (client) return client;
   if (!navigator.onLine) throw offlineError();
   if (clientPromise) return clientPromise;
   clientPromise = (async () => {
     try {
-      const mod = await import("https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.115.0/+esm");
+      const mod = await loadSupabaseModule();
       client = mod.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
         auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true }
       });
@@ -81,6 +101,7 @@ const auth = {
   async signInWithPassword(...args) { return (await ensureSupabase()).auth.signInWithPassword(...args); },
   async signUp(...args) { return (await ensureSupabase()).auth.signUp(...args); },
   async signInWithOAuth(...args) { return (await ensureSupabase()).auth.signInWithOAuth(...args); },
+  async updateUser(...args) { return (await ensureSupabase()).auth.updateUser(...args); },
   onAuthStateChange(callback) {
     if (client) return client.auth.onAuthStateChange(callback);
     pendingAuthListeners.add(callback);

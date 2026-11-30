@@ -1,4 +1,20 @@
-import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.115.0/+esm";
+// Prefer the copy hosted with the app (created by scripts/vendor-libs.mjs); fall back to the public CDN.
+async function loadCreateClient() {
+  try {
+    if (!window.supabase?.createClient) {
+      await new Promise((resolve, reject) => {
+        const script = document.createElement("script");
+        script.src = "/vendor/supabase.umd.js";
+        script.onload = resolve;
+        script.onerror = () => { script.remove(); reject(new Error("not hosted")); };
+        document.head.appendChild(script);
+      });
+    }
+    if (window.supabase?.createClient) return window.supabase.createClient;
+  } catch (_) {}
+  return (await import("https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.115.0/+esm")).createClient;
+}
+const createClient = await loadCreateClient();
 
 const SUPABASE_URL = "https://kbgdxhshxkhuelbxlggc.supabase.co";
 const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_KJDx4oVgNF6z_5SYvyI-uw_h58jlimx";
@@ -16,6 +32,61 @@ const supabase = createClient(
 );
 
 const $ = (id) => document.getElementById(id);
+
+// A missing coordinate arrives as null. Number(null) is 0, which would wrongly look like a real location.
+function hasCoordinate(value) {
+  return value !== null && value !== undefined && String(value).trim() !== "" && Number.isFinite(Number(value));
+}
+
+// Friendly in-page dialogs instead of the blocking browser alert/confirm.
+function openCustomerDialog({ message, confirmText = "OK", cancelText = "Cancel", showCancel = true, danger = false }) {
+  return new Promise((resolve) => {
+    const previouslyFocused = document.activeElement;
+    const backdrop = document.createElement("div");
+    backdrop.className = "cust-dialog-backdrop";
+    const dialog = document.createElement("form");
+    dialog.className = "cust-dialog";
+    dialog.setAttribute("role", "dialog");
+    dialog.setAttribute("aria-modal", "true");
+    dialog.setAttribute("aria-label", String(message).slice(0, 80));
+    const text = document.createElement("p");
+    text.textContent = String(message ?? "");
+    const actions = document.createElement("div");
+    actions.className = "cust-dialog-actions";
+    let cancelButton = null;
+    if (showCancel) {
+      cancelButton = document.createElement("button");
+      cancelButton.type = "button";
+      cancelButton.className = "secondary-button";
+      cancelButton.textContent = cancelText;
+      actions.appendChild(cancelButton);
+    }
+    const okButton = document.createElement("button");
+    okButton.type = "submit";
+    okButton.textContent = confirmText;
+    if (danger) okButton.classList.add("cust-dialog-danger");
+    actions.appendChild(okButton);
+    dialog.append(text, actions);
+    backdrop.appendChild(dialog);
+    const onKey = (event) => {
+      if (event.key === "Escape" && showCancel) { event.preventDefault(); finish(false); }
+    };
+    const finish = (value) => {
+      document.removeEventListener("keydown", onKey, true);
+      backdrop.remove();
+      try { previouslyFocused?.focus?.(); } catch (_) {}
+      resolve(value);
+    };
+    dialog.addEventListener("submit", (event) => { event.preventDefault(); finish(true); });
+    cancelButton?.addEventListener("click", () => finish(false));
+    backdrop.addEventListener("mousedown", (event) => { if (event.target === backdrop && showCancel) finish(false); });
+    document.addEventListener("keydown", onKey, true);
+    document.body.appendChild(backdrop);
+    okButton.focus();
+  });
+}
+function askConfirm(message, options = {}) { return openCustomerDialog({ ...options, message, showCancel: true }); }
+function showNotice(message) { return openCustomerDialog({ message, showCancel: false }); }
 
 function escapeHtml(value) {
   return String(value ?? "")
@@ -264,7 +335,7 @@ async function viewCustomerProductionProof(stageOrder, button) {
     else viewer.removeAttribute("hidden");
   } catch (error) {
     console.error("Customer production proof failed:", error);
-    alert(error?.message || "Unable to open the proof photo.");
+    showNotice(error?.message || "Unable to open the proof photo.");
   } finally {
     button.dataset.loading = "0";
     button.disabled = false;
@@ -384,15 +455,7 @@ function renderFulfillment() {
     const wrapper = document.createElement("div");
     wrapper.className = "fulfillment-saved-message";
 
-    if (lifecycleBlocked) {
-      const message = document.createElement("p");
-      message.textContent = "Your order has been handed over. Thank you for your purchase!";
-      wrapper.append(message);
-    } else if (state.pickup_status === "unclaimed") {
-      const message = document.createElement("p");
-      message.textContent = "Your pickup was unclaimed. You can reschedule pickup or switch to Courier Delivery below.";
-      wrapper.append(message);
-    } else if (fulfillmentType === "shop") {
+    if (fulfillmentType === "shop") {
       const branch = state.pickup_branch || (Array.isArray(state.branches) ? state.branches.find((b) => b.id === state.pickup_branch_id) : null);
       const pickupName = branch?.name || shopName;
       const pickupAddress = branch?.address || shopAddress;
@@ -407,7 +470,7 @@ function renderFulfillment() {
       address.className = "fulfillment-address-value";
       address.textContent = pickupAddress || "The pickup address is currently unavailable.";
       wrapper.append(message, label, address);
-      if (Number.isFinite(Number(latitude)) && Number.isFinite(Number(longitude))) {
+      if (hasCoordinate(latitude) && hasCoordinate(longitude)) {
         const mapLink = document.createElement("a");
         mapLink.className = "fulfillment-map-link";
         mapLink.href = `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(`${latitude},${longitude}`)}`;
@@ -895,7 +958,7 @@ async function cancelCustomerItem() {
   if (customerCancellationBusy) return;
   const token = getTrackingToken();
   if (!token) return;
-  const confirmed = window.confirm("Cancel this product from the order? This cannot be undone.");
+  const confirmed = await askConfirm("Cancel this product from the order? This cannot be undone.", { confirmText: "Cancel product", cancelText: "Keep it", danger: true });
   if (!confirmed) return;
   customerCancellationBusy = true;
   const button = $("customerCancelItemButton");
@@ -940,8 +1003,8 @@ async function saveCustomerFulfillment() {
   const eventId = choice === "location" ? $("fulfillmentEventSelect")?.value || "" : null;
   const branchId = choice === "shop" ? $("fulfillmentBranchSelect")?.value || null : null;
   const availableBranches = Array.isArray(fulfillmentState?.branches) ? fulfillmentState.branches : [];
-  if (!choice) { const notice = $("fulfillmentNotice"); if (notice) notice.textContent = "Choose a fulfillment option."; return; }
-  if (choice === "location" && !eventId) { const notice = $("fulfillmentNotice"); if (notice) notice.textContent = "Choose a pickup event."; return; }
+  if (!choice) { $("fulfillmentNotice").textContent = "Choose a fulfillment option."; return; }
+  if (choice === "location" && !eventId) { $("fulfillmentNotice").textContent = "Choose a pickup event."; return; }
   if (choice === "shop" && availableBranches.length && !branchId) { const notice=$("fulfillmentNotice"); if (notice) notice.textContent = "Choose a shop branch."; return; }
 
   fulfillmentBusy = true;
@@ -1001,8 +1064,7 @@ async function saveCustomerFulfillment() {
     }
   } catch (error) {
     console.error("Customer fulfillment save failed:", error);
-    const notice = $("fulfillmentNotice");
-    if (notice) notice.textContent = error?.message || "Unable to save your fulfillment choice.";
+    $("fulfillmentNotice").textContent = error?.message || "Unable to save your fulfillment choice.";
   } finally {
     fulfillmentBusy = false;
     if (button) { button.disabled = false; button.textContent = "Save Fulfillment"; }
@@ -1014,7 +1076,7 @@ async function switchCustomerToCourier() {
   if (fulfillmentBusy) return;
   const token = getTrackingToken();
   if (!token) return;
-  const confirmed = window.confirm("Switch this order to Courier Delivery instead of pickup?");
+  const confirmed = await askConfirm("Switch this order to Courier Delivery instead of pickup?", { confirmText: "Switch to courier" });
   if (!confirmed) return;
   fulfillmentBusy = true;
   const button = $("customerSwitchToCourierButton");

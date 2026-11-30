@@ -1,22 +1,46 @@
 /* Ordeli seller PWA service worker.
    Customer tracking pages (/t/<token> and /customer/) do not use this worker. */
 
-const CACHE_VERSION = "ordeli-v2026-09-17-01";
+const CACHE_VERSION = "ordeli-v2026-11-07-01";
 const APP_SHELL = [
   "/",
   "/index.html",
   "/manifest.webmanifest",
   "/css/style.css",
+  "/js/config.js",
   "/js/boot.js",
   "/js/register-sw.js",
   "/js/supabase.js",
-  "/js/app.js?v=2026-09-17-01"
+  "/js/app.js?v=2026-11-07-01",
+  "/icons/icon-192.png",
+  "/icons/icon-512.png"
+];
+
+// Libraries hosted with the app (created by scripts/vendor-libs.mjs). They are cached when they exist
+// and silently skipped when they do not, so the worker installs either way.
+const OPTIONAL_SHELL = [
+  "/vendor/supabase.umd.js",
+  "/vendor/qrcode.min.js",
+  "/vendor/html5-qrcode.min.js",
+  "/vendor/leaflet.js",
+  "/vendor/leaflet.css",
+  "/vendor/images/marker-icon.png",
+  "/vendor/images/marker-icon-2x.png",
+  "/vendor/images/marker-shadow.png",
+  "/vendor/images/layers.png",
+  "/vendor/images/layers-2x.png"
 ];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
     caches.open(CACHE_VERSION)
-      .then((cache) => cache.addAll(APP_SHELL))
+      .then(async (cache) => {
+        await cache.addAll(APP_SHELL);
+        await Promise.allSettled(OPTIONAL_SHELL.map(async (url) => {
+          const response = await fetch(url, { cache: "reload" });
+          if (response.ok && !String(response.headers.get("content-type") || "").includes("text/html")) await cache.put(url, response);
+        }));
+      })
       .then(() => self.skipWaiting())
   );
 });
@@ -85,7 +109,7 @@ self.addEventListener("fetch", (event) => {
 });
 
 
-const CDN_CACHE = "ordeli-cdn-v2026-09-17-01";
+const CDN_CACHE = "ordeli-cdn-v2026-11-07-01";
 const CDN_HOSTS = new Set(["cdn.jsdelivr.net", "cdnjs.cloudflare.com", "unpkg.com", "fonts.googleapis.com", "fonts.gstatic.com"]);
 
 self.addEventListener("fetch", (event) => {

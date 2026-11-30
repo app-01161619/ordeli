@@ -1,0 +1,14 @@
+{
+  "name": "ordeli",
+  "private": true,
+  "type": "module",
+  "description": "Orders, production tracking and customer updates for made-to-order sellers.",
+  "scripts": {
+    "test": "node --test tests/*.test.mjs tests/e2e/*.e2e.mjs",
+    "test:worker": "node --test tests/*.test.mjs",
+    "test:e2e": "node --test tests/e2e/*.e2e.mjs",
+    "bump": "node scripts/bump-version.mjs",
+    "vendor": "node scripts/vendor-libs.mjs",
+    "store-assets": "node store-assets/generate.mjs"
+  }
+}
