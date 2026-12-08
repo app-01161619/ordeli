@@ -1,3 +1,30 @@
+# Design refresh (2026-12)
+
+## What you will notice
+- **A new look.** Five color themes (Ube is the default, with Mango, Calamansi, Dagat and Rosas), picked in Settings with visual swatches. Gradient hero cards, colored status cards with icons, softer shadows, rounder shapes.
+- **A logo and app icon** (scan corners, a progress ring and a marker), used on the sign-in screens, the customer page, the favicon, the install icon and the Play Store icon.
+- **Original illustrations** on every empty screen (no orders, products, events, updates, reviews, QR series and so on).
+- **Order cards that say more:** a colored status stripe, the customer's initials, and a step-by-step progress bar.
+- **A floating bottom dock** with a glowing Scan button, and a shop avatar (logo or initials) in the top bar.
+- **Motion:** screens and cards ease in, dashboard numbers roll up, dialogs spring open, and good moments (last stage finished, new order, balance paid) get a short confetti burst and a gentle vibration. Everything respects the phone's "reduce motion" setting.
+- **The customer page** got the same treatment: a branded shop header, a progress ring, an animated step-by-step timeline, dark mode, and a one-time celebration when their order is finished.
+
+## Bugs found and fixed along the way
+1. **Dark mode ignored the chosen accent color** and turned everything blue. It now follows the chosen theme.
+2. **Several texts were too faint to read** (for example "No production stages yet", red and green status messages). A readability audit now checks every screen.
+3. The secondary buttons used 10 px text; they are now a readable size.
+4. The page stayed light for a moment before dark mode applied. The theme is now applied before the first paint.
+
+## Tests
+- 13 new tests cover the color themes, the dark-mode accent fix, saved-settings migration, illustrations, order-card progress, rolling numbers, reduced motion, the customer timeline and celebration, and a WCAG AA readability audit of every screen in light and dark in all five color themes.
+
+## Needs your attention
+- People who had picked "Blue" (which was the old default for everyone) now start on Ube. They can pick Dagat for blue.
+- New files: `js/theme.js`, `js/illustrations.js`, `js/delight.js`, `docs/DESIGN.md`, `scripts/generate-icons.mjs`. Deploy them with the rest. Run `node scripts/bump-version.mjs` first.
+- The app icon files changed. If you already uploaded a Play Store icon, upload `store-assets/play-store-icon-512.png` instead.
+
+---
+
 # Business-ready upgrade (2026-11-07)
 
 ## Bugs found in the original code and fixed
@@ -28,7 +55,7 @@
 - **Android link verification** (`/.well-known/assetlinks.json`) served from worker variables.
 - **Host-it-yourself libraries**: the app looks in `/vendor` first and falls back to the CDN. Run `node scripts/vendor-libs.mjs`. Leaflet now loads only when the map is opened.
 - **Release helper**: `node scripts/bump-version.mjs`.
-- **Tests**: 27 automated tests (10 for the worker, 17 in a real browser against a stand-in backend that sends your real security headers). The tests for the fixes above were also run against the original code and fail there, which shows they catch the problems. The one-off password check showed the original error: "supabase.auth.updateUser is not a function".
+- **Tests**: 40 automated tests (10 for the worker, 30 in a real browser against a stand-in backend that sends your real security headers, including a readability check of every screen in every color theme). The tests for the fixes above were also run against the original code and fail there, which shows they catch the problems. The one-off password check showed the original error: "supabase.auth.updateUser is not a function".
 - **Store assets**: six screenshots and a feature graphic, plus ready-to-paste listing text.
 
 ## Changed

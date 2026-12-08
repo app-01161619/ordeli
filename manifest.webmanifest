@@ -13,8 +13,8 @@
     "minimal-ui"
   ],
   "orientation": "portrait",
-  "background_color": "#ffffff",
-  "theme_color": "#208aef",
+  "background_color": "#F6F4FC",
+  "theme_color": "#F6F4FC",
   "categories": [
     "business",
     "productivity"

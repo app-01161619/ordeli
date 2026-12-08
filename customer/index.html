@@ -3,10 +3,14 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="theme-color" content="#208aef">
+  <meta name="theme-color" content="#F6F4FC">
+  <script src="/js/theme.js"></script>
+  <link href="/icons/icon.svg" rel="icon" type="image/svg+xml">
+  <link href="/icons/favicon-32.png" rel="icon" sizes="32x32" type="image/png">
+  <link href="/icons/apple-touch-icon.png" rel="apple-touch-icon">
   <meta name="description" content="Ordeli customer order tracking">
   <title>Ordeli — Order Tracking</title>
-  <link rel="stylesheet" href="/customer/customer.css?v=2026-11-07-01">
+  <link rel="stylesheet" href="/customer/customer.css?v=2026-12-08-01">
 </head>
 <body>
   <main id="customerApp">
@@ -56,11 +60,12 @@
             <p id="trackingProductQuantity">Quantity: 1</p>
           </div>
 
-          <div class="tracking-section-heading">
+          <div class="tracking-section-heading has-ring">
             <div>
               <h3>Production</h3>
               <p id="trackingProductionSummary">Production is being updated as each stage is finished.</p>
             </div>
+            <div class="tracking-progress-ring" id="trackingProgressRing" aria-hidden="true" hidden><span id="trackingProgressText">0/0</span></div>
           </div>
 
           <div id="trackingStageList" class="tracking-stage-list"></div>
@@ -224,6 +229,6 @@
     </div>
   </dialog>
 
-  <script type="module" src="/customer/customer.js?v=2026-11-07-01"></script>
+  <script type="module" src="/customer/customer.js?v=2026-12-08-01"></script>
 </body>
 </html>

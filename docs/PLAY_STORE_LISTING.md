@@ -39,9 +39,9 @@ No ads and no trackers. Delete your account any time from Settings.
 ## Images
 | Asset | File |
 |---|---|
-| Icon 512 x 512 | `icons/icon-512.png` |
+| Icon 512 x 512 | `store-assets/play-store-icon-512.png` |
 | Feature graphic 1024 x 500 | `store-assets/feature-graphic-1024x500.png` |
-| Phone screenshots (upload in this order) | `store-assets/screenshots/1-dashboard.png` ... `6-customer-tracking.png` |
+| Phone screenshots (upload in this order) | `store-assets/screenshots/1-dashboard.png` ... `7-color-themes.png` |
 
 The screenshots use sample data for a pretend shop ("Kulay Crafts"). Replace the name by editing `store-assets/generate.mjs` and running it again.
 

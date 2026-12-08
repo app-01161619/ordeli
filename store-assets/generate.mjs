@@ -5,68 +5,12 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { loadChromium, startServer, FAKE_MODULE } from "../tests/e2e/helpers.mjs";
-import { SELLER, SESSION, USER_ID } from "../tests/e2e/fixtures.mjs";
+import { SELLER, SESSION, USER_ID, buildShowcaseTables, SHOWCASE_FLOWS as FLOWS } from "../tests/e2e/fixtures.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
+const hoursAgo = (h) => new Date(Date.now() - h * 3600e3).toISOString();
 const shots = path.join(here, "screenshots");
 fs.mkdirSync(shots, { recursive: true });
-
-const hoursAgo = (h) => new Date(Date.now() - h * 3600e3).toISOString();
-const daysAhead = (d) => new Date(Date.now() + d * 864e5).toISOString().slice(0, 10);
-const uuid = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
-
-const FLOWS = {
-  mug: ["Design & layout", "Printing", "Quality check", "Packing"],
-  keychain: ["Design", "Laser cutting", "Assembly", "Quality check", "Packing"],
-  invite: ["Design draft", "Customer approval", "Printing", "Cutting & finishing", "Packing"],
-  sticker: ["Design", "Printing", "Cutting", "Packing"],
-  shirt: ["Design", "Printing", "Pressing", "Packing"],
-  tote: ["Design", "Printing", "Packing"]
-};
-const snapshot = (key) => FLOWS[key].map((name, i) => ({ stage_order: i + 1, name }));
-const logs = (n, orderId) => Array.from({ length: n }, (_, k) => ({ id: `${orderId}-l${k}`, stage_order: k + 1, action: "finished", occurred_at: hoursAgo(20 - k * 3) }));
-
-const EVENT_ID = uuid(900);
-const ORDERS = [
-  { n: 1051, name: "Angela Reyes", product: "Custom Mug", flow: "mug", qty: 4, price: 180, done: 1, paid: 300, age: 5 },
-  { n: 1050, name: "Jomar Santos", product: "Acrylic Keychain", flow: "keychain", qty: 20, price: 45, done: 2, paid: 450, proof: "pending_verification", age: 9 },
-  { n: 1049, name: "Bea Villanueva", product: "Wedding Invitations", flow: "invite", qty: 100, price: 38, done: 3, paid: 1900, age: 26 },
-  { n: 1048, name: "Carlo Mendoza", product: "Sticker Pack", flow: "sticker", qty: 10, price: 95, done: 4, paid: 950, event: true, age: 30 },
-  { n: 1047, name: "Liza Tan", product: "Custom T-Shirt", flow: "shirt", qty: 3, price: 350, done: 4, paid: 1050, event: true, age: 48 },
-  { n: 1046, name: "Ramon Cruz", product: "Tote Bag", flow: "tote", qty: 6, price: 220, done: 0, paid: 660, age: 52 },
-  { n: 1045, name: "Joy Navarro", product: "Custom Mug", flow: "mug", qty: 2, price: 180, done: 2, paid: 360, age: 60 }
-];
-
-function tables() {
-  const orders = [], order_items = [], payments = [];
-  ORDERS.forEach((o, index) => {
-    const id = uuid(100 + index);
-    const itemId = uuid(200 + index);
-    const item = { id: itemId, order_id: id, seller_id: USER_ID, product_name: o.product, quantity: o.qty, unit_price: o.price, total_price: o.qty * o.price, workflow_snapshot: snapshot(o.flow), cancelled_at: null, stage_logs: logs(o.done, itemId), qr_code_id: uuid(300 + index), created_at: hoursAgo(o.age) };
-    orders.push({ id, seller_id: USER_ID, order_number: o.n, customer_id: uuid(400 + index), created_at: hoursAgo(o.age), cancelled_at: null, handed_over_at: null, event_id: o.event ? EVENT_ID : null, fulfillment_type: o.event ? "location" : "not_selected", pickup_status: o.event ? "scheduled" : "not_scheduled", customers: { id: uuid(400 + index), name: o.name, phone: `0917${String(1230000 + o.n)}` }, events: null, order_items: [item] });
-    order_items.push(item);
-    payments.push({ id: uuid(500 + index), order_id: id, seller_id: USER_ID, amount: o.paid, payment_type: "downpayment", payment_method: index % 2 ? "digital_wallet" : "cash", proof_status: o.proof || null, created_at: hoursAgo(o.age - 1) });
-  });
-  return {
-    sellers: [{ ...SELLER, shop_latitude: 14.6501, shop_longitude: 121.0501 }],
-    production_members: [], orders, order_items, payments,
-    events: [{ id: EVENT_ID, seller_id: USER_ID, name: "Weekend Bazaar Pickup", location: "Maginhawa St., Quezon City", event_date: daysAhead(3), start_time: "10:00", end_time: "16:00", status: "upcoming" }],
-    sms_update_drafts: [
-      { id: uuid(600), seller_id: USER_ID, order_id: uuid(103), status: "pending", message_text: "Hi Carlo! Your Sticker Pack order is ready for pickup.", created_at: hoursAgo(1), orders: { order_number: 1048, customers: { name: "Carlo Mendoza", phone: "09171231048" } } },
-      { id: uuid(601), seller_id: USER_ID, order_id: uuid(104), status: "pending", message_text: "Hi Liza! Your T-Shirt order is ready for pickup.", created_at: hoursAgo(2), orders: { order_number: 1047, customers: { name: "Liza Tan", phone: "09171231047" } } }
-    ],
-    products: [
-      { id: uuid(700), seller_id: USER_ID, name: "Custom Mug", default_price: 180, image_path: null, customer_cancellable_until_stage: null, is_active: true },
-      { id: uuid(701), seller_id: USER_ID, name: "Acrylic Keychain", default_price: 45, image_path: null, customer_cancellable_until_stage: null, is_active: true },
-      { id: uuid(702), seller_id: USER_ID, name: "Wedding Invitations", default_price: 38, image_path: null, customer_cancellable_until_stage: null, is_active: true }
-    ],
-    production_stages: [
-      ...FLOWS.keychain.map((name, i) => ({ id: uuid(800 + i), product_id: uuid(701), name, stage_order: i + 1 })),
-      ...FLOWS.invite.map((name, i) => ({ id: uuid(820 + i), product_id: uuid(702), name, stage_order: i + 1 }))
-    ],
-    qr_codes: [], customers: []
-  };
-}
 
 const server = await startServer();
 const browser = await (await loadChromium()).launch();
@@ -81,7 +25,7 @@ async function capture(page, name, { scrollTo = 0 } = {}) {
 }
 async function withSeller(hash, { dark = false, run }) {
   const context = await browser.newContext({ viewport: VIEW, deviceScaleFactor: 3, serviceWorkers: "block" });
-  const data = tables();
+  const data = buildShowcaseTables();
   await context.addInitScript(({ data, session, dark }) => {
     window.__fake = { tables: JSON.parse(JSON.stringify(data)), session };
     localStorage.setItem("sb-test-auth-token", JSON.stringify(session));
@@ -117,6 +61,14 @@ await withSeller("#products", { run: async (page) => {
   await capture(page, "4-production-stages.png", { scrollTo: 330 });
 } });
 await withSeller("#home", { dark: true, run: async (page) => { await page.waitForSelector("#homeScreen:not([hidden])"); await settle(page, 1500); await capture(page, "5-dark-mode.png"); } });
+
+await withSeller("#settings", { run: async (page) => {
+  await page.waitForSelector("#paletteSwatches");
+  await page.locator("#paletteSwatches").scrollIntoViewIfNeeded();
+  await settle(page, 600);
+  const top = await page.evaluate(() => Math.max(0, document.getElementById("paletteSwatches").getBoundingClientRect().top + window.scrollY - 150));
+  await capture(page, "7-color-themes.png", { scrollTo: top });
+} });
 
 // Customer tracking page
 {

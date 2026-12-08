@@ -1,7 +1,8 @@
 // Customer tracking page (what the seller's customers see after scanning a QR code).
 import test from "node:test";
 import assert from "node:assert/strict";
-import { loadChromium, startServer, FAKE_MODULE } from "./helpers.mjs";
+import { loadChromium, startServer, FAKE_MODULE, sleep } from "./helpers.mjs";
+import { AUDIT_FN } from "./contrast-audit.mjs";
 
 let browser, server;
 test.before(async () => { server = await startServer(); browser = await (await loadChromium()).launch(); });
@@ -20,8 +21,9 @@ function trackingPayload({ latitude = null, longitude = null } = {}) {
   };
 }
 
-async function openCustomer(payload, { actions = null } = {}) {
+async function openCustomer(payload, { actions = null, settings = null } = {}) {
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: "block" });
+  if (settings) await context.addInitScript((s) => localStorage.setItem("ordeli-settings-v1", JSON.stringify(s)), settings);
   await context.addInitScript(({ payload, actions }) => {
     window.__fake = { tables: {}, session: null, rpcs: {
       get_customer_fulfillment: () => ({ data: { fulfillment_type: "shop", shop: payload.shop, branches: [] }, error: null }),
@@ -78,4 +80,60 @@ test("cancelling an item asks in a friendly dialog, and 'Keep it' changes nothin
   assert.equal((await rpcCalls())[0].args.p_public_token, TOKEN);
   assert.deepEqual(errors, []);
   await context.close();
+});
+
+
+function progressPayload(done, total = 5) {
+  const payload = trackingPayload();
+  payload.item.production_completed = done >= total;
+  payload.item.production_stages = Array.from({ length: total }, (_, i) => ({ stage_order: i + 1, name: `Step ${i + 1}`, status: i < done ? "finished" : i === done ? "in_progress" : "upcoming", finished_at: i < done ? new Date().toISOString() : null }));
+  payload.order_items[0].production_status = done >= total ? "completed" : "in_progress";
+  return payload;
+}
+
+test("the page shows the shop's initials, the Ordeli logo, and a progress ring", async () => {
+  const { page, context, errors } = await openCustomer(progressPayload(3));
+  assert.equal(await page.getAttribute("#trackingShopLogoWrap", "data-initials"), "KC");
+  assert.equal(await page.locator(".tracking-brand .logo-badge svg").count(), 1);
+  assert.equal((await page.textContent("#trackingProgressText")).trim(), "3/5");
+  assert.equal(await page.getAttribute("#trackingProgressRing", "aria-label"), "3 of 5 steps finished");
+  await page.waitForFunction(() => getComputedStyle(document.getElementById("trackingProgressRing")).getPropertyValue("--ring").trim() === "60", null, { timeout: 4000 });
+  assert.equal(await page.locator(".tracking-stage-row.is-finished").count(), 3);
+  assert.equal(await page.locator(".tracking-stage-row.is-in_progress").count(), 1);
+  assert.equal(await page.locator(".tracking-stage-row.is-upcoming").count(), 1);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test("a finished order gets a one-time celebration, not on every visit", async () => {
+  const { page, context } = await openCustomer(progressPayload(5));
+  await page.waitForSelector(".confetti-layer i", { timeout: 4000 });
+  assert.equal(await page.locator("#trackingProgressRing.is-complete").count(), 1);
+  await page.waitForFunction(() => !document.querySelector(".confetti-layer"), null, { timeout: 4000 });
+  await page.reload();
+  await page.waitForSelector("#trackingContent:not([hidden])");
+  await sleep(1500);
+  assert.equal(await page.locator(".confetti-layer").count(), 0, "already celebrated in this session");
+  await context.close();
+});
+
+test("an order still in progress does not celebrate", async () => {
+  const { page, context } = await openCustomer(progressPayload(2));
+  await sleep(1500);
+  assert.equal(await page.locator(".confetti-layer").count(), 0);
+  await context.close();
+});
+
+test("the tracking page is readable in light and dark, in every color theme", async () => {
+  const failures = [];
+  for (const accent of ["ube", "mango", "calamansi", "dagat", "rosas"]) {
+    for (const theme of ["light", "dark"]) {
+      const { page, context } = await openCustomer(progressPayload(3), { settings: { theme, accent, paletteVersion: 2 } });
+      await sleep(1600);
+      const problems = await page.evaluate(AUDIT_FN);
+      problems.forEach((p) => failures.push(`${accent}/${theme}: ${p.el} "${p.text}" ${p.ratio} < ${p.need}`));
+      await context.close();
+    }
+  }
+  assert.deepEqual(failures, []);
 });

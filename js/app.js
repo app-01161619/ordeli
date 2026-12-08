@@ -1,4 +1,6 @@
 import { supabase, readPersistedSession, ensureSupabase } from "./supabase.js";
+import { ILLUSTRATIONS, EMPTY_ILLUSTRATIONS, logoMark } from "./illustrations.js";
+import { prefersReducedMotion, animateCount, hapticTap, celebrate } from "./delight.js";
 
 
 // ============================================================
@@ -112,6 +114,87 @@ updateInstallBannerVisibility();
 // ============================================================
 
 let sellerToastTimer = null;
+// ============================================================
+// DELIGHT: count-up numbers, avatars, celebration, haptics
+// ============================================================
+
+// Fill the illustration slots and put the logo on the sign-in screens.
+function decorateStaticScreens() {
+  document.querySelectorAll("[data-illo]").forEach((slot) => {
+    if (!slot.firstChild && ILLUSTRATIONS[slot.dataset.illo]) slot.innerHTML = ILLUSTRATIONS[slot.dataset.illo];
+  });
+  document.querySelectorAll(".brand-block").forEach((block) => {
+    if (!block.querySelector(".logo-badge")) block.insertAdjacentHTML("afterbegin", logoMark());
+  });
+}
+decorateStaticScreens();
+
+function shopInitials(name) {
+  const words = String(name || "").trim().split(/\s+/).filter(Boolean);
+  if (!words.length) return "O";
+  return (words[0][0] + (words.length > 1 ? words[1][0] : "")).toUpperCase();
+}
+
+// Same name, same color, every time.
+function avatarToneFor(name) {
+  let hash = 0;
+  for (const char of String(name || "?")) hash = (hash * 31 + char.codePointAt(0)) >>> 0;
+  return hash % 6;
+}
+
+function createAvatar(name) {
+  const avatar = document.createElement("span");
+  avatar.className = `avatar avatar-tone-${avatarToneFor(name)}`;
+  avatar.setAttribute("aria-hidden", "true");
+  avatar.textContent = shopInitials(name);
+  return avatar;
+}
+
+function getOrderStageProgress(order) {
+  let done = 0;
+  let total = 0;
+  (order.order_items || []).filter((item) => !item.cancelled_at).forEach((item) => {
+    const states = getProductionStageStates(normaliseWorkflowSnapshot(item.workflow_snapshot), item.stage_logs || []);
+    total += states.length;
+    done += states.filter((stage) => stage.finished).length;
+  });
+  return { done, total };
+}
+
+function createProgressTrack(done, total) {
+  const track = document.createElement("div");
+  track.className = "order-progress" + (total && done >= total ? " is-complete" : "");
+  track.setAttribute("role", "img");
+  track.setAttribute("aria-label", total ? `${done} of ${total} production steps finished` : "No production steps");
+  if (!total) { track.hidden = true; return track; }
+  const bar = document.createElement("span");
+  bar.className = "order-progress-bar";
+  const segments = Math.min(total, 10);
+  for (let index = 0; index < segments; index += 1) {
+    const segment = document.createElement("i");
+    // With more than 10 steps, segments stand for equal shares.
+    if ((index + 1) / segments <= done / total + 0.0001) segment.className = "is-done";
+    bar.appendChild(segment);
+  }
+  const label = document.createElement("small");
+  label.textContent = done >= total ? "All steps done" : `${done} of ${total} steps`;
+  track.append(bar, label);
+  return track;
+}
+
+const HERO_EMBLEMS = {
+  sun: '<svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="4.2" class="fill-solid"/><path d="M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.5 5.5l1.7 1.7M16.8 16.8l1.7 1.7M18.5 5.5l-1.7 1.7M7.2 16.8l-1.7 1.7"/></svg>',
+  sunset: '<svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6.5 16a5.5 5.5 0 0 1 11 0" class="fill-solid"/><path d="M3 16h18M12 4.5v2.4M4.9 8.9l1.7 1.7M19.1 8.9l-1.7 1.7M6 19.5h12"/></svg>',
+  moon: '<svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M19.5 14.6A8 8 0 0 1 9.4 4.5a8 8 0 1 0 10.1 10.1z" class="fill-solid"/><path d="M17.5 3.8v2.6M16.2 5.1h2.6"/></svg>'
+};
+
+function setHeroEmblem() {
+  const target = $("homeHeroEmblem");
+  if (!target) return;
+  const hour = new Date().getHours();
+  target.innerHTML = hour >= 5 && hour < 16 ? HERO_EMBLEMS.sun : hour >= 16 && hour < 19 ? HERO_EMBLEMS.sunset : HERO_EMBLEMS.moon;
+}
+
 function showToast(message, tone = "success") {
   let toast = $("sellerToast");
   if (!toast) {
@@ -1367,6 +1450,13 @@ function showScreen(route) {
 
   updateBottomNav(route);
 
+  const entering = screens[route];
+  if (entering) {
+    entering.classList.add("is-entering");
+    window.clearTimeout(entering._enterTimer);
+    entering._enterTimer = window.setTimeout(() => entering.classList.remove("is-entering"), 1100);
+  }
+
 }
 
 
@@ -1951,6 +2041,7 @@ async function renderHome(seller) {
   updateSellerTopbars(seller);
   const greeting = $("homeGreeting");
   if (greeting) greeting.textContent = getHomeGreeting();
+  setHeroEmblem();
   $("homeDashboardSubtitle").textContent = "Loading your shop activity…";
   // Never let a logo/network failure prevent the dashboard from appearing.
   showScreen("home");
@@ -2013,6 +2104,8 @@ async function fetchSellerOrdersAndPayments(sellerId, recentLimit) {
 }
 
 async function loadHomeDashboard(sellerId) {
+  const loadingGrid = document.querySelector(".attention-grid");
+  if (loadingGrid && !loadingGrid.dataset.loaded) loadingGrid.classList.add("is-loading");
   const cacheKey = `dashboard:${sellerId}`;
   let snapshot = null;
   if (!runtimeOffline && navigator.onLine) {
@@ -2054,13 +2147,15 @@ async function loadHomeDashboard(sellerId) {
     }
   }
   knownPendingPaymentProofIds = pendingProofIds;
-  $("attentionProduction").textContent = String(computed.production);
-  $("attentionPayments").textContent = String(computed.paymentReviews);
-  $("attentionReady").textContent = String(computed.ready);
+  const attentionGrid = document.querySelector(".attention-grid");
+  if (attentionGrid) { attentionGrid.classList.remove("is-loading"); attentionGrid.dataset.loaded = "true"; }
+  animateCount($("attentionProduction"), computed.production);
+  animateCount($("attentionPayments"), computed.paymentReviews);
+  animateCount($("attentionReady"), computed.ready);
   const upcomingEventIds = new Set(snapshot.events.filter(e => e.event_date).map(e => e.id));
   const eventOrders = snapshot.orders.filter(o => o.event_id && upcomingEventIds.has(o.event_id) && !o.cancelled_at).length;
-  $("attentionEvents").textContent = String(eventOrders);
-  $("attentionUpdates").textContent = String(snapshot.updates.length);
+  animateCount($("attentionEvents"), eventOrders);
+  animateCount($("attentionUpdates"), snapshot.updates.length);
   $("homeDashboardSubtitle").textContent = getHomeMotivation(computed);
   renderRecentOrders(snapshot.orders.slice(0, 8), snapshot.payments);
 }
@@ -2114,20 +2209,23 @@ function renderRecentOrders(orders, payments) {
   const list = $("homeRecentOrders");
   list.replaceChildren();
   if (!orders.length) {
-    const empty = document.createElement("p"); empty.className = "dashboard-empty"; empty.textContent = "No orders yet. Scan a customer QR to create your first order."; list.appendChild(empty); return;
+    const empty = document.createElement("div"); empty.className = "dashboard-empty";
+    empty.innerHTML = EMPTY_ILLUSTRATIONS.orders + "<strong>No orders yet</strong><span>Scan a customer QR card to create your first order.</span>";
+    list.appendChild(empty); return;
   }
   const paymentMap = new Map();
   payments.forEach(p => paymentMap.set(p.order_id, [...(paymentMap.get(p.order_id) || []), p]));
   orders.forEach(order => {
     const button = document.createElement("button"); button.type = "button"; button.className = "dashboard-order-row";
     const name = document.createElement("div");
+    name.className = "dashboard-order-name";
     const title = document.createElement("strong"); title.textContent = `#${order.order_number} · ${order.customers?.name || "Customer"}`;
     const meta = document.createElement("span"); meta.textContent = `${order.order_items?.length || 0} item${(order.order_items?.length || 0) === 1 ? "" : "s"} · ${orderProductionLabel(order)}`;
     name.append(title, meta);
     const total = (order.order_items || []).filter(i => !i.cancelled_at).reduce((sum, i) => sum + (Number(i.total_price) || 0), 0);
     const paid = (paymentMap.get(order.id) || []).reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
     const value = document.createElement("div"); value.className = "dashboard-order-value"; value.innerHTML = `<strong>${formatPrice(total)}</strong><span>${paid >= total - 0.005 ? "Paid" : `${formatPrice(Math.max(0, total-paid))} due`}</span>`;
-    button.append(name, value); button.addEventListener("click", () => { currentOrderId = order.id; currentOrderShowProduction = false; navigate("order-detail"); });
+    button.append(createAvatar(order.customers?.name), name, value); button.addEventListener("click", () => { currentOrderId = order.id; currentOrderShowProduction = false; navigate("order-detail"); });
     list.appendChild(button);
   });
 }
@@ -2249,6 +2347,7 @@ function createOrderListCard(order, payments, options = {}) {
   const state = options.state || getOrderListState(order, payments);
   const card = document.createElement("article");
   card.className = "seller-order-card compact-order-card" + (options.nextToWorkOn ? " is-next-order" : "");
+  card.dataset.kind = state.kind;
 
   const header = document.createElement("div");
   header.className = "seller-order-card-header";
@@ -2262,7 +2361,8 @@ function createOrderListCard(order, payments, options = {}) {
   const h = document.createElement("h2");
   h.textContent = `#${order.order_number}`;
   const customer = document.createElement("p");
-  customer.textContent = order.customers?.name || "Customer";
+  customer.className = "order-customer-line";
+  customer.append(createAvatar(order.customers?.name), document.createTextNode(order.customers?.name || "Customer"));
   title.append(h, customer);
 
   const right = document.createElement("div");
@@ -2290,6 +2390,10 @@ function createOrderListCard(order, payments, options = {}) {
   created.textContent = formatOrderAge(order.created_at);
   meta.append(items, created);
   card.appendChild(meta);
+  if (state.kind !== "cancelled") {
+    const progress = getOrderStageProgress(order);
+    card.appendChild(createProgressTrack(progress.done, progress.total));
+  }
 
   const footer = document.createElement("div");
   footer.className = "seller-order-card-footer";
@@ -2816,13 +2920,25 @@ function updateSellerTopbars(seller) {
   const shopAddress = seller?.shop_address?.trim() || "";
   document.querySelectorAll("[data-seller-shop-name]").forEach((el) => { el.textContent = shopName; });
   document.querySelectorAll("[data-seller-shop-address]").forEach((el) => { el.textContent = shopAddress; });
-  document.querySelectorAll("[data-seller-logo-wrap]").forEach((el) => { el.hidden = !seller?.shop_logo_path; });
+  document.querySelectorAll("[data-seller-logo-wrap]").forEach((wrap) => {
+    let initials = wrap.querySelector("[data-seller-initials]");
+    if (!initials) {
+      initials = document.createElement("span");
+      initials.className = "seller-topbar-initials";
+      initials.dataset.sellerInitials = "true";
+      initials.setAttribute("aria-hidden", "true");
+      wrap.prepend(initials);
+    }
+    initials.textContent = shopInitials(shopName);
+    wrap.hidden = false;
+    if (!seller?.shop_logo_path) wrap.classList.remove("has-logo");
+  });
 }
 
 async function loadHomeLogo(logoPath) {
   const wraps = [...document.querySelectorAll("[data-seller-logo-wrap]")];
   const images = [...document.querySelectorAll("[data-seller-logo]")];
-  wraps.forEach((el) => { el.hidden = true; });
+  wraps.forEach((el) => { el.classList.remove("has-logo"); });
   images.forEach((el) => { el.removeAttribute("src"); });
   if (!logoPath || !navigator.onLine || runtimeOffline) return;
   const { data, error } = await supabase.storage.from("shop-logos").createSignedUrl(logoPath, 3600);
@@ -2830,7 +2946,7 @@ async function loadHomeLogo(logoPath) {
   if (data?.signedUrl) {
     images.forEach((img, index) => {
       img.src = data.signedUrl;
-      if (wraps[index]) wraps[index].hidden = false;
+      if (wraps[index]) { wraps[index].hidden = false; wraps[index].classList.add("has-logo"); }
     });
   }
 }
@@ -3965,6 +4081,7 @@ async function completeMemberProductionTask(task, note, file, button) {
     if ($("productionEmptyState")) $("productionEmptyState").hidden = remaining !== 0;
 
     showToast(data?.completed ? "Final stage finished — product completed." : "Stage finished.", "success");
+    if (data?.completed) celebrate(); else hapticTap();
   } catch (error) {
     if (uploadedPath) {
       try { await supabase.storage.from("production-proofs").remove([uploadedPath]); } catch (_) {}
@@ -7233,6 +7350,7 @@ async function createOrderOfflineFallback() {
     pendingAddToOrderId = null; pendingQrToken = null; pendingProduct = null;
     clearOrderDraftStorage();
     navigate('order-detail');
+    hapticTap();
     return;
   }
 
@@ -7279,6 +7397,7 @@ async function createOrderOfflineFallback() {
   clearOrderDraftStorage();
   await updateConnectivityIndicator();
   navigate('order-detail');
+  celebrate({ count: 18, y: 0.42 });
 }
 
 async function createOrder() {
@@ -7362,6 +7481,7 @@ async function createOrder() {
     clearOrderDraftStorage();
     try { sessionStorage.setItem(`ordeli-order-detail-mode:${currentOrderId}`, "fresh"); } catch (_) {}
     navigate("order-detail");
+    celebrate({ count: 18, y: 0.42 });
   } catch (error) {
     const message = error?.message || (addingItem ? "Unable to add the item." : "Unable to create the order.");
     const connectivityFailure = !navigator.onLine || runtimeOffline || /network|fetch|offline|failed to fetch|load failed|timeout|supabase network/i.test(message);
@@ -8397,6 +8517,7 @@ async function finishProductionStage(
 
     await loadOrderDetail(currentOrderId);
     closeFinishStageModal();
+    if (result?.completed) celebrate(); else hapticTap();
 
   } catch (error) {
 
@@ -8611,6 +8732,7 @@ async function recordSellerPayment() {
     }
 
     closePaymentEditor();
+    if (roundedAmount >= remaining - 0.005) celebrate({ count: 20 }); else hapticTap();
     if (savedOffline) showToast("Payment saved on this device. It will sync when you are back online.", "success");
     await loadOrderDetail(currentOrderId);
     await loadPayments(currentOrderId);
@@ -9393,50 +9515,36 @@ renderApplication();
 // ============================================================
 // SETTINGS
 // ============================================================
-const SETTINGS_KEY = "ordeli-settings-v1";
-const ACCENTS = {
-  blue:   { primary: "#208aef", strong: "#1676d2", tintBg: "#eef5ff", tintBorder: "#cdddf2", tintBgDark: "rgba(74, 163, 255, .15)", tintBorderDark: "rgba(74, 163, 255, .38)" },
-  purple: { primary: "#7c5cff", strong: "#6547db", tintBg: "#f3f0ff", tintBorder: "#d9cffb", tintBgDark: "rgba(167, 139, 250, .18)", tintBorderDark: "rgba(167, 139, 250, .4)" },
-  green:  { primary: "#16a34a", strong: "#12823b", tintBg: "#e8f5ec", tintBorder: "#bfe3cc", tintBgDark: "rgba(67, 196, 122, .15)", tintBorderDark: "rgba(67, 196, 122, .38)" },
-  orange: { primary: "#f59e0b", strong: "#d97706", tintBg: "#fff7ed", tintBorder: "#ead7a1", tintBgDark: "rgba(244, 182, 74, .16)", tintBorderDark: "rgba(244, 182, 74, .4)" }
-};
-function loadSettings() {
-  try { return { theme: "system", accent: "blue", font: "system", textSize: "default", compact: false, ...(JSON.parse(localStorage.getItem(SETTINGS_KEY) || "{}") || {}) }; } catch (_) { return { theme: "system", accent: "blue", font: "system", textSize: "default", compact: false }; }
-}
-function applySettings(settings) {
-  const root = document.documentElement;
-  const accent = ACCENTS[settings.accent] || ACCENTS.blue;
-  root.style.setProperty("--primary", accent.primary);
-  root.style.setProperty("--primary-strong", accent.strong);
-  root.dataset.ordeliTheme = settings.theme;
-  root.dataset.ordeliFont = settings.font;
-  root.dataset.ordeliTextSize = settings.textSize;
-  root.dataset.ordeliCompact = settings.compact ? "true" : "false";
-  document.body.dataset.ordeliTheme = settings.theme;
-  document.body.dataset.ordeliFont = settings.font;
-  document.body.dataset.ordeliTextSize = settings.textSize;
-  document.body.dataset.ordeliCompact = settings.compact ? "true" : "false";
-  const prefersDark = window.matchMedia?.("(prefers-color-scheme: dark)")?.matches;
-  const effectiveTheme = settings.theme === "system" ? (prefersDark ? "dark" : "light") : settings.theme;
-  root.dataset.ordeliEffectiveTheme = effectiveTheme;
-  document.body.dataset.ordeliEffectiveTheme = effectiveTheme;
-  root.style.setProperty("--primary-tint-bg", effectiveTheme === "dark" ? accent.tintBgDark : accent.tintBg);
-  root.style.setProperty("--primary-tint-border", effectiveTheme === "dark" ? accent.tintBorderDark : accent.tintBorder);
-  localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
+// The theme engine lives in js/theme.js (loaded in <head> so the right colors show on the first paint).
+const SETTINGS_KEY = window.OrdeliTheme.SETTINGS_KEY;
+function loadSettings() { return window.OrdeliTheme.load(); }
+function applySettings(settings) { return window.OrdeliTheme.apply(settings); }
+function renderPaletteSwatches(selected) {
+  document.querySelectorAll("#paletteSwatches [data-palette]").forEach((button) => {
+    const on = button.dataset.palette === selected;
+    button.setAttribute("aria-checked", on ? "true" : "false");
+    button.classList.toggle("is-selected", on);
+  });
 }
 
-window.matchMedia?.("(prefers-color-scheme: dark)")?.addEventListener?.("change", () => {
-  const settings = loadSettings();
-  if (settings.theme === "system") applySettings(settings);
+$("paletteSwatches")?.addEventListener("click", (event) => {
+  const button = event.target.closest?.("[data-palette]");
+  if (!button) return;
+  const select = $("settingAccent");
+  select.value = button.dataset.palette;
+  select.dispatchEvent(new Event("change"));
+  renderPaletteSwatches(button.dataset.palette);
 });
+
 function renderSettingsControls() {
   const settings = loadSettings();
+  renderPaletteSwatches(settings.accent);
   [ ["settingTheme", settings.theme], ["settingAccent", settings.accent], ["settingFont", settings.font], ["settingTextSize", settings.textSize] ].forEach(([id, value]) => { if ($(id)) $(id).value = value; });
   if ($("settingCompact")) $("settingCompact").checked = !!settings.compact;
 }
 ["settingTheme","settingAccent","settingFont","settingTextSize"].forEach(id => $(id)?.addEventListener("change", () => { const s=loadSettings(); const key={settingTheme:"theme",settingAccent:"accent",settingFont:"font",settingTextSize:"textSize"}[id]; s[key]=$(id).value; applySettings(s); }));
 $("settingCompact")?.addEventListener("change", () => { const s=loadSettings(); s.compact=$("settingCompact").checked; applySettings(s); });
-$("resetAppearanceButton")?.addEventListener("click", () => { const s={ theme:"system", accent:"blue", font:"system", textSize:"default", compact:false }; applySettings(s); renderSettingsControls(); });
+$("resetAppearanceButton")?.addEventListener("click", () => { applySettings({ ...window.OrdeliTheme.DEFAULTS }); renderSettingsControls(); });
 async function renderSettingsSync() {
   const online = navigator.onLine && !runtimeOffline;
   const pending = await getPendingSyncCount().catch(() => 0);

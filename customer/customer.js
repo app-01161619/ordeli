@@ -1,3 +1,6 @@
+import { logoMark, ILLUSTRATIONS } from "/js/illustrations.js";
+import { celebrate } from "/js/delight.js";
+
 // Prefer the copy hosted with the app (created by scripts/vendor-libs.mjs); fall back to the public CDN.
 async function loadCreateClient() {
   try {
@@ -198,10 +201,11 @@ async function loadCustomerMedia(type, imageEl, wrapEl) {
   try {
     const response = await fetch(`/api/customer-media?token=${encodeURIComponent(token)}&type=${encodeURIComponent(type)}`, { cache: "no-store" });
     const data = await response.json().catch(() => null);
-    if (!response.ok || !data?.url) { wrapEl.hidden = true; return; }
+    if (!response.ok || !data?.url) { if (type !== "shop-logo") wrapEl.hidden = true; return; }
     imageEl.src = data.url;
     wrapEl.hidden = false;
-  } catch (_) { wrapEl.hidden = true; }
+    wrapEl.classList.add("has-image");
+  } catch (_) { if (type !== "shop-logo") wrapEl.hidden = true; }
 }
 
 function trackingProductionStatusLabel(value) {
@@ -236,6 +240,53 @@ function showTrackingError(message) {
   $("trackingErrorMessage").textContent = message || "This tracking link could not be loaded.";
 }
 
+function shopInitials(name) {
+  const words = String(name || "").trim().split(/\s+/).filter(Boolean);
+  if (!words.length) return "S";
+  return (words[0][0] + (words.length > 1 ? words[1][0] : "")).toUpperCase();
+}
+
+// The ring fills to show how far along production is. It animates from empty.
+function updateProgressRing(stages, completed, inactive) {
+  const ring = $("trackingProgressRing");
+  if (!ring) return;
+  const total = stages.length;
+  if (!total || inactive) { ring.hidden = true; return; }
+  const done = stages.filter((stage) => stage.status === "finished").length;
+  ring.hidden = false;
+  ring.classList.toggle("is-complete", completed || done >= total);
+  $("trackingProgressText").textContent = `${done}/${total}`;
+  ring.setAttribute("aria-label", `${done} of ${total} steps finished`);
+  ring.style.setProperty("--ring", "0");
+  window.requestAnimationFrame(() => window.requestAnimationFrame(() => ring.style.setProperty("--ring", String(Math.round((done / total) * 100)))));
+}
+
+// A little confetti the first time a customer opens an order that is finished.
+function celebrateIfFinished(item, inactive) {
+  if (inactive || !item.production_completed) return;
+  const token = getTrackingToken();
+  const key = `ordeli-celebrated:${token}`;
+  try {
+    if (sessionStorage.getItem(key)) return;
+    sessionStorage.setItem(key, "1");
+  } catch (_) {}
+  window.setTimeout(() => celebrate({ y: 0.3, count: 30 }), 450);
+}
+
+function decorateTrackingChrome() {
+  const brand = document.querySelector(".tracking-brand");
+  if (brand && !brand.querySelector(".logo-badge")) brand.insertAdjacentHTML("afterbegin", logoMark());
+  const errorIcon = document.querySelector(".tracking-error-icon");
+  if (errorIcon) {
+    const illustration = document.createElement("div");
+    illustration.className = "tracking-error-illo";
+    illustration.setAttribute("aria-hidden", "true");
+    illustration.innerHTML = ILLUSTRATIONS.search;
+    errorIcon.replaceWith(illustration);
+  }
+}
+decorateTrackingChrome();
+
 function renderTrackingStages(stages) {
   const list = $("trackingStageList");
   list.replaceChildren();
@@ -247,12 +298,13 @@ function renderTrackingStages(stages) {
     return;
   }
   const fragment = document.createDocumentFragment();
-  stages.forEach((stage) => {
+  stages.forEach((stage, index) => {
     const row = document.createElement("div");
     row.className = `tracking-stage-row is-${stage.status || "upcoming"}`;
+    row.style.setProperty("--i", String(index));
     const icon = document.createElement("span");
     icon.className = "tracking-stage-icon";
-    icon.textContent = stage.status === "finished" ? "✓" : stage.status === "in_progress" ? "→" : "○";
+    icon.setAttribute("aria-hidden", "true");
     const body = document.createElement("div");
     body.className = "tracking-stage-body";
     const name = document.createElement("strong");
@@ -1105,8 +1157,12 @@ function renderCustomerTracking(payload) {
   const payment = payload?.payment || {};
 
   $("trackingShopName").textContent = shop.name || "Shop";
-  $("trackingShopLogoWrap").hidden = true;
-  if (shop.logo_path) loadCustomerMedia("shop-logo", $("trackingShopLogo"), $("trackingShopLogoWrap"));
+  // The shop's logo, or its initials until (or instead of) a logo.
+  const logoWrap = $("trackingShopLogoWrap");
+  logoWrap.hidden = false;
+  logoWrap.classList.remove("has-image");
+  logoWrap.dataset.initials = shopInitials(shop.name);
+  if (shop.logo_path) loadCustomerMedia("shop-logo", $("trackingShopLogo"), logoWrap);
   $("trackingOrderNumber").textContent = `#${order.order_number ?? "—"}`;
   $("trackingProductName").textContent = item.product_name || "Product";
   $("trackingProductImageWrap").hidden = true;
@@ -1132,6 +1188,8 @@ function renderCustomerTracking(payload) {
   }
 
   renderTrackingStages(item.production_stages || []);
+  updateProgressRing(item.production_stages || [], Boolean(item.production_completed), itemCancelled || orderCancelled);
+  celebrateIfFinished(item, itemCancelled || orderCancelled);
   $("trackingPaymentTotal").textContent = formatPrice(payment.total);
   $("trackingPaymentPaid").textContent = formatPrice(payment.paid);
   $("trackingPaymentRemaining").textContent = formatPrice(payment.remaining);

@@ -109,8 +109,8 @@ This removes the browser address bar so the app looks native.
 
 ### 12. Prepare the store listing **(you)**
 Everything is ready in `docs/PLAY_STORE_LISTING.md` (text) and `store-assets/` (images):
-- 6 phone screenshots (1080 x 1920), feature graphic (1024 x 500). The app icon is `icons/icon-512.png`.
-- Regenerate the screenshots any time with `node store-assets/generate.mjs`.
+- 7 phone screenshots (1080 x 1920), a feature graphic (1024 x 500) and the store icon (`store-assets/play-store-icon-512.png`).
+- Regenerate the screenshots any time with `node store-assets/generate.mjs`, and the icons with `node scripts/generate-icons.mjs`.
 
 ### 13. Answer the Play Console forms **(you)**
 - **Privacy policy:** `https://yourdomain/privacy.html`

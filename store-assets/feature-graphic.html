@@ -10,13 +10,13 @@
     position: relative;
     font-family: "Inter", "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif;
     color: #fff;
-    background: linear-gradient(120deg, #1673d6 0%, #208aef 45%, #4aa8ff 100%);
+    background: linear-gradient(120deg, #7A4DFF 0%, #6A3FE6 45%, #5330CF 100%);
   }
   .glow { position: absolute; border-radius: 50%; background: rgba(255,255,255,.12); }
   .glow.a { width: 520px; height: 520px; right: -140px; top: -210px; }
   .glow.b { width: 320px; height: 320px; left: -110px; bottom: -170px; background: rgba(255,255,255,.08); }
   .copy { position: absolute; left: 64px; top: 0; bottom: 0; width: 470px; display: flex; flex-direction: column; justify-content: center; }
-  .brand { font-size: 30px; font-weight: 800; letter-spacing: .5px; opacity: .95; margin-bottom: 18px; }
+  .brand { display: flex; align-items: center; gap: 12px; font-size: 30px; font-weight: 800; letter-spacing: .5px; margin-bottom: 18px; }
   h1 { font-size: 54px; line-height: 1.06; font-weight: 800; letter-spacing: -1px; }
   p { margin-top: 20px; font-size: 22px; line-height: 1.35; font-weight: 500; opacity: .95; }
   .chips { display: flex; gap: 10px; margin-top: 26px; flex-wrap: wrap; }
@@ -30,7 +30,7 @@
 <body>
   <div class="glow a"></div><div class="glow b"></div>
   <div class="copy">
-    <div class="brand">Ordeli</div>
+    <div class="brand"><svg viewBox="0 0 64 64" width="46" height="46"><rect width="64" height="64" rx="17" fill="rgba(255,255,255,.2)"/><path d="M14 22v-4a4 4 0 0 1 4-4h4M42 14h4a4 4 0 0 1 4 4v4M50 42v4a4 4 0 0 1-4 4h-4M22 50h-4a4 4 0 0 1-4-4v-4" fill="none" stroke="#fff" stroke-opacity=".55" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/><path d="M42.6 24.2A13 13 0 1 0 45 32" fill="none" stroke="#fff" stroke-width="6.4" stroke-linecap="round"/><circle cx="41.2" cy="22.6" r="4.4" fill="#FFB020"/></svg><span>Ordeli</span></div>
     <h1>Know where every order stands.</h1>
     <p>Track production with QR codes and keep your customers updated.</p>
     <div class="chips"><span>QR tracking</span><span>Payments</span><span>Pickup events</span></div>

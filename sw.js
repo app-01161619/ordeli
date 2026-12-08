@@ -1,18 +1,22 @@
 /* Ordeli seller PWA service worker.
    Customer tracking pages (/t/<token> and /customer/) do not use this worker. */
 
-const CACHE_VERSION = "ordeli-v2026-11-07-01";
+const CACHE_VERSION = "ordeli-v2026-12-08-01";
 const APP_SHELL = [
   "/",
   "/index.html",
   "/manifest.webmanifest",
   "/css/style.css",
   "/js/config.js",
+  "/js/theme.js",
+  "/js/illustrations.js",
+  "/js/delight.js",
   "/js/boot.js",
   "/js/register-sw.js",
   "/js/supabase.js",
-  "/js/app.js?v=2026-11-07-01",
+  "/js/app.js?v=2026-12-08-01",
   "/icons/icon-192.png",
+  "/icons/icon.svg",
   "/icons/icon-512.png"
 ];
 
@@ -109,7 +113,7 @@ self.addEventListener("fetch", (event) => {
 });
 
 
-const CDN_CACHE = "ordeli-cdn-v2026-11-07-01";
+const CDN_CACHE = "ordeli-cdn-v2026-12-08-01";
 const CDN_HOSTS = new Set(["cdn.jsdelivr.net", "cdnjs.cloudflare.com", "unpkg.com", "fonts.googleapis.com", "fonts.gstatic.com"]);
 
 self.addEventListener("fetch", (event) => {
