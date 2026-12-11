@@ -2,13 +2,13 @@
 
 <html lang="en">
 <head>
-<!-- Ordeli build: 2026-12-08-01 -->
+<!-- Ordelook build: 2026-12-10-01 -->
 <meta charset="utf-8"/>
 <script src="./js/config.js"></script>
 <script src="./js/theme.js"></script>
 <meta content="width=device-width, initial-scale=1.0" name="viewport"/>
 <meta content="#F6F4FC" name="theme-color"/>
-<meta content="Ordeli seller application" name="description"/>
+<meta content="Ordelook seller application" name="description"/>
 <link href="./manifest.webmanifest" rel="manifest"/>
 <link href="./icons/icon.svg" rel="icon" type="image/svg+xml"/>
 <link href="./icons/favicon-32.png" rel="icon" sizes="32x32" type="image/png"/>
@@ -17,18 +17,18 @@
 <link rel="preconnect" href="https://fonts.googleapis.com"/>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin=""/>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=Poppins:wght@400;600;700&family=Nunito:wght@400;600;700&display=swap"/>
-<title>Ordeli</title>
+<title>Ordelook</title>
 </head>
 <body>
-<div aria-live="polite" class="boot-fallback" id="bootFallback"><strong>Ordeli</strong><span>Restoring your shop…</span></div>
+<div aria-live="polite" class="boot-fallback" id="bootFallback"><strong>Ordelook</strong><span>Restoring your shop…</span></div>
 <main id="app">
 <section class="screen" hidden="" id="loginScreen">
 <div class="app-container shop-profile-container">
 
 <div class="auth-container"><div class="auth-card">
-<div class="brand-block"><h1>Ordeli</h1><p>Seller account</p></div>
+<div class="brand-block"><h1>Ordelook</h1><p>Seller account</p></div>
 <div class="pwa-install-banner" id="pwaInstallBanner" hidden>
-<div><strong>Install Ordeli on this device</strong><p>Works full-screen, loads faster, and works offline.</p></div>
+<div><strong>Install Ordelook on this device</strong><p>Works full-screen, loads faster, and works offline.</p></div>
 <button id="pwaInstallButton" type="button" class="secondary-button">Install App</button>
 <button id="pwaInstallDismiss" type="button" class="pwa-install-dismiss" aria-label="Dismiss">✕</button>
 </div>
@@ -64,7 +64,7 @@
 </section>
 <section class="screen" hidden="" id="registerScreen">
 <div class="auth-container"><div class="auth-card">
-<div class="brand-block"><h1>Ordeli</h1><p>Seller account</p></div>
+<div class="brand-block"><h1>Ordelook</h1><p>Seller account</p></div>
 <h2>Create Account</h2>
 <p class="auth-subtitle">Choose how you want to sign up.</p>
 <button class="google-button" id="googleRegisterButton" type="button">
@@ -101,7 +101,7 @@
 </section>
 <section class="screen" hidden="" id="memberSignupScreen">
 <div class="auth-container"><div class="auth-card">
-<div class="brand-block"><h1>Ordeli</h1><p>Production team</p></div>
+<div class="brand-block"><h1>Ordelook</h1><p>Production team</p></div>
 <h2>Join the Production Team</h2>
 <p class="auth-subtitle" id="memberSignupSubtitle">Loading your invitation…</p>
 <form id="memberSignupForm" hidden>
@@ -131,7 +131,7 @@
 </section>
 <section class="screen" hidden="" id="shopSetupScreen">
 <div class="auth-container"><div class="auth-card">
-<div class="brand-block"><h1>Ordeli</h1><p>Shop setup</p></div>
+<div class="brand-block"><h1>Ordelook</h1><p>Shop setup</p></div>
 <h2>Set Up Your Shop</h2>
 <p class="auth-subtitle">Complete the information customers will see.</p>
 <form id="shopSetupForm">
@@ -247,9 +247,9 @@
 <section class="screen" hidden id="settingsScreen">
 <div class="app-container">
 <header class="seller-topbar"><button aria-label="Go to dashboard" class="seller-brand-button" data-seller-home="true" type="button"><span class="seller-topbar-logo" data-seller-logo-wrap="true" hidden><img alt="Shop logo" class="seller-topbar-logo-image" data-seller-logo="true"></span><span class="seller-topbar-text"><strong data-seller-shop-name="true">Shop</strong><small data-seller-shop-address="true"></small></span></button><button aria-controls="homeMenu" aria-expanded="false" aria-label="Open menu" class="app-menu-button" data-app-menu-trigger="true" type="button"><span aria-hidden="true" class="home-menu-glyph"><i></i><i></i><i></i></span></button></header>
-<header class="page-header"><div><span class="eyebrow">SELLER SETTINGS</span><h1>Settings</h1><p class="page-subtitle">Personalize Ordeli, check sync, and manage your account.</p></div></header>
+<header class="page-header"><div><span class="eyebrow">SELLER SETTINGS</span><h1>Settings</h1><p class="page-subtitle">Personalize Ordelook, check sync, and manage your account.</p></div></header>
 <div class="settings-grid">
-<section class="settings-card"><div class="settings-card-heading"><div><h2>Appearance</h2><p>Choose how Ordeli looks on this device.</p></div></div>
+<section class="settings-card"><div class="settings-card-heading"><div><h2>Appearance</h2><p>Choose how Ordelook looks on this device.</p></div></div>
 <div class="settings-row"><div><strong>Theme</strong><small>Light, dark, or follow your system.</small></div><select id="settingTheme"><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select></div>
 <div class="settings-row settings-row-palette"><div><strong>Color theme</strong><small>Pick the colors that fit your shop. It changes the whole app.</small></div>
 <div aria-label="Color theme" class="palette-swatches" id="paletteSwatches" role="radiogroup">
@@ -273,7 +273,7 @@
 <p class="form-message" id="settingsSyncMessage" role="status"></p>
 </section>
 <section class="settings-card"><div class="settings-card-heading"><div><h2>Notifications</h2><p>Get notified for important updates even when the app isn't open.</p></div></div>
-<label class="settings-switch-row"><span><strong>Push notifications</strong><small id="notificationPermissionHint">Allow Ordeli to notify this device.</small></span><input id="settingNotificationsEnabled" type="checkbox"><span class="settings-switch" aria-hidden="true"></span></label>
+<label class="settings-switch-row"><span><strong>Push notifications</strong><small id="notificationPermissionHint">Allow Ordelook to notify this device.</small></span><input id="settingNotificationsEnabled" type="checkbox"><span class="settings-switch" aria-hidden="true"></span></label>
 <div id="notificationCategoryRows" hidden>
 <label class="settings-switch-row"><span><strong>New orders</strong></span><input id="settingNotifyNewOrder" type="checkbox"><span class="settings-switch" aria-hidden="true"></span></label>
 <label class="settings-switch-row"><span><strong>Payments submitted</strong></span><input id="settingNotifyPaymentSubmitted" type="checkbox"><span class="settings-switch" aria-hidden="true"></span></label>
@@ -286,7 +286,7 @@
 <form id="settingsPasswordForm"><div class="form-group"><label for="settingsPassword">New password</label><input id="settingsPassword" type="password" minlength="8" autocomplete="new-password" placeholder="At least 8 characters" required></div><div class="form-group"><label for="settingsPasswordConfirm">Confirm new password</label><input id="settingsPasswordConfirm" type="password" minlength="8" autocomplete="new-password" placeholder="Enter it again" required></div><button id="settingsPasswordButton" type="submit">Update password</button><p class="form-message" id="settingsPasswordMessage" role="alert"></p></form>
 <button id="settingsLogoutButton" class="secondary-button settings-logout-button" type="button">Log out of this device</button>
 </section>
-<section class="settings-card"><div class="settings-card-heading"><div><h2>Privacy &amp; account</h2><p>Read how Ordeli handles your data, get help, or delete your account.</p></div></div>
+<section class="settings-card"><div class="settings-card-heading"><div><h2>Privacy &amp; account</h2><p>Read how Ordelook handles your data, get help, or delete your account.</p></div></div>
 <div class="settings-link-list">
 <a class="settings-link" href="/privacy.html"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 3.5 5 6v5.6c0 4.2 2.9 7.2 7 8.9 4.1-1.7 7-4.7 7-8.9V6z"/><path d="m9 12 2.2 2.2 3.8-4"/></svg><span>Privacy Policy</span></a>
 <a class="settings-link" href="/terms.html"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M7 3.5h6.5L18 8v12.5H7z"/><path d="M13.5 3.5V8H18M9.5 12.5h5M9.5 16h5"/></svg><span>Terms of Service</span></a>
@@ -583,7 +583,7 @@
 <div>
 <span class="eyebrow">SELLER ACTION</span>
 <strong id="updatesCount">0 updates</strong>
-<p>Ordeli prepares the message. You decide whether to send it.</p>
+<p>Ordelook prepares the message. You decide whether to send it.</p>
 </div>
 </section>
 <section class="sms-draft-list" id="updatesList"></section>
@@ -922,7 +922,7 @@
   <dialog id="installGuideModal" class="install-guide-modal">
     <div class="install-guide-inner">
       <div class="install-guide-head">
-        <strong>Install Ordeli</strong>
+        <strong>Install Ordelook</strong>
         <button id="installGuideClose" class="secondary-button" type="button">Close</button>
       </div>
       <div id="installGuideContent"></div>

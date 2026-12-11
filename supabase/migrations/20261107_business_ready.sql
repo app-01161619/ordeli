@@ -1,5 +1,5 @@
 -- ============================================================================
--- Ordeli "business ready" upgrade  (2026-11-07)
+-- Ordelook "business ready" upgrade  (2026-11-07)
 --
 -- HOW TO RUN: Supabase Dashboard -> SQL Editor -> paste this whole file -> Run.
 -- It is safe to run more than once.

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /*
-  Downloads the third-party libraries Ordeli uses into ./vendor so they are served from your own
+  Downloads the third-party libraries Ordelook uses into ./vendor so they are served from your own
   domain instead of public CDNs. Run it ONCE on a computer with internet, then deploy:
 
       node scripts/vendor-libs.mjs

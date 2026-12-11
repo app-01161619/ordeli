@@ -1,3 +1,21 @@
+# Renamed to Ordelook (2026-12)
+
+The app is now **Ordelook** everywhere people see it: the sign-in screens, menus and messages, the customer tracking page, the Privacy Policy, Terms and Delete Account pages, the install prompt, notification titles, the web manifest, the Play Store listing text and the documents. The logo and icon stay as they are: the scan corners and ring already read as a lens, which suits "look".
+
+**Left as they were on purpose** (changing them would wipe saved settings or break things for devices that already use the app):
+- internal storage names such as `ordeli-settings-v1` and the offline database `ordeli-offline`,
+- the secret header the database sends for push notifications (`x-ordeli-push-secret`),
+- the Cloudflare worker name in `wrangler.jsonc`, which would otherwise need every variable and secret copied to a new worker,
+- the original `supabase/migrations/ordeli.sql` baseline file (a historical record).
+
+**New:** the push-notification contact address is now a setting (`VAPID_SUBJECT`, default `support@ordelook.com`) instead of being fixed in the code.
+
+**Docs:** `LAUNCH_CHECKLIST.md` now plans for ordelook.app (the app and QR cards) and ordelook.com (email and front door), and lists the places outside the code that may still say the old name (Google sign-in, Supabase emails, database text).
+
+**Tests:** a new check fails if the old name reappears anywhere people can see it, and every page is checked in a real browser. 3 new tests cover push notifications. 50 tests in total, all passing.
+
+---
+
 # Design refresh (2026-12)
 
 ## What you will notice
@@ -30,7 +48,7 @@
 ## Bugs found in the original code and fixed
 1. **Finished orders never counted as "ready for pickup".** The check that decides whether production is complete looked for a field the stage helper never returned, so every order stayed "in production" on the dashboard and queue. Fixed at the source and covered by a test.
 2. **Dashboard counts only saw the 40 newest orders** (the orders list capped at 200). A busy shop would get wrong "needs attention" numbers. All open orders are now loaded, payments in chunks of 100.
-3. **A fake "A new version of Ordeli is ready" banner** appeared on every first visit.
+3. **A fake "A new version of Ordelook is ready" banner** appeared on every first visit.
 4. **Settings, Update password never worked.** The sign-in wrapper did not provide the function it called.
 5. **The "Waiting to sync" pill could not be tapped**, so the retry panel was unreachable. Settings now also has "View sync problems".
 6. **The map picker opened at 0,0** (the ocean) when the fields were empty, and its pin image was blocked by the site's own security policy. It now opens at Manila with a pin drawn in CSS.
@@ -55,7 +73,7 @@
 - **Android link verification** (`/.well-known/assetlinks.json`) served from worker variables.
 - **Host-it-yourself libraries**: the app looks in `/vendor` first and falls back to the CDN. Run `node scripts/vendor-libs.mjs`. Leaflet now loads only when the map is opened.
 - **Release helper**: `node scripts/bump-version.mjs`.
-- **Tests**: 40 automated tests (10 for the worker, 30 in a real browser against a stand-in backend that sends your real security headers, including a readability check of every screen in every color theme). The tests for the fixes above were also run against the original code and fail there, which shows they catch the problems. The one-off password check showed the original error: "supabase.auth.updateUser is not a function".
+- **Tests**: 50 automated tests (13 for the worker, 3 file checks, 34 in a real browser against a stand-in backend that sends your real security headers, including a readability check of every screen in every color theme). The tests for the fixes above were also run against the original code and fail there, which shows they catch the problems. The one-off password check showed the original error: "supabase.auth.updateUser is not a function".
 - **Store assets**: six screenshots and a feature graphic, plus ready-to-paste listing text.
 
 ## Changed

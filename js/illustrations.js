@@ -1,5 +1,5 @@
 /*
-  Ordeli illustrations and logo.
+  Ordelook illustrations and logo.
   Plain inline SVG that takes its colors from the active color theme (see css/style.css, ".illo"),
   so every scene matches the chosen palette in both light and dark mode. No image files, works offline.
 */
@@ -146,7 +146,7 @@ export const ILLUSTRATIONS = {
 // Used for the dashboard when there are no orders yet.
 export const EMPTY_ILLUSTRATIONS = ILLUSTRATIONS;
 
-// The Ordeli mark: a progress ring (the "O") with a marker, inside the scan corners of a QR code.
+// The Ordelook mark: a progress ring (the "O") with a marker, inside the scan corners of a QR code.
 // The gradient tile behind it comes from CSS (.logo-badge) so it follows the chosen color theme.
 export function logoMark(className = "logo-badge") {
   return (

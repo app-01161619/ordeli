@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /*
-  Draws the Ordeli app icon (the scan corners + progress ring + marker) and writes every size the app and
+  Draws the Ordelook app icon (the scan corners + progress ring + marker) and writes every size the app and
   Google Play need. Change the colors below and run it again to rebrand.
 
       node scripts/generate-icons.mjs

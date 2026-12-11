@@ -267,12 +267,12 @@ test("deleting an account sends the signed-in token, clears this device, and ret
     await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true, storageFailures: 0 }) });
   });
   await startDeletion(page);
-  await page.click(".app-dialog >> text=Continue");
+  await page.click('.app-dialog button:text-is("Continue")');
   await page.waitForSelector(".app-dialog-input");
   await page.fill(".app-dialog-input", "DELETE");
   await page.click(".app-dialog >> text=Delete forever");
   await page.waitForSelector(".app-dialog >> text=Account deleted");
-  await page.click(".app-dialog >> text=OK");
+  await page.click('.app-dialog button:text-is("OK")');
   await page.waitForSelector("#loginScreen:not([hidden])");
   assert.deepEqual(received, { method: "POST", auth: "Bearer test-token", body: { confirm: "DELETE" } });
   assert.equal(await page.evaluate(() => Object.keys(localStorage).filter((k) => /^sb-.+-auth-token$/.test(k)).length), 0);
@@ -291,7 +291,7 @@ test("deleting an account does nothing unless the user confirms twice", async ()
   assert.equal(await page.locator(".app-dialog").count(), 0);
 
   await startDeletion(page);
-  await page.click(".app-dialog >> text=Continue");
+  await page.click('.app-dialog button:text-is("Continue")');
   await page.fill(".app-dialog-input", "delete");
   await page.click(".app-dialog >> text=Delete forever");
   await sleep(400);
@@ -309,7 +309,7 @@ test("when instant deletion is switched off, the user is offered an email reques
   assert.match(await page.getAttribute("#settingsSupportLink", "href"), /^mailto:help@example\.com/);
   await page.route("**/api/delete-account", (route) => route.fulfill({ status: 501, contentType: "application/json", body: JSON.stringify({ code: "disabled", error: "off" }) }));
   await startDeletion(page);
-  await page.click(".app-dialog >> text=Continue");
+  await page.click('.app-dialog button:text-is("Continue")');
   await page.fill(".app-dialog-input", "DELETE");
   await page.click(".app-dialog >> text=Delete forever");
   await page.waitForSelector(".app-dialog >> text=Send a deletion request to support by email");

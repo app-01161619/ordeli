@@ -1,5 +1,5 @@
 /*
-  Ordeli theme engine.
+  Ordelook theme engine.
   Loaded in <head> so the saved look is applied before the first paint (no flash of the wrong colors).
   Five named color themes, each with a light and a dark version. Dark mode keeps neutral dark gray
   surfaces (never pure black); only the accent colors change with the chosen theme.

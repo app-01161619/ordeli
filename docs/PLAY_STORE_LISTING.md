@@ -3,7 +3,7 @@
 ## Basics
 | Field | Value |
 |---|---|
-| App name (max 30) | Ordeli: Order Tracker |
+| App name (max 30) | Ordelook: Order Tracker |
 | Category | Business |
 | Contact email | the `supportEmail` from `js/config.js` |
 | Privacy policy | `https://yourdomain/privacy.html` |
@@ -15,7 +15,7 @@
 Track orders, production and payments with QR codes. Keep customers updated.
 
 ## Full description (max 4000)
-Ordeli helps made-to-order sellers know exactly where every order stands.
+Ordelook helps made-to-order sellers know exactly where every order stands.
 
 Print a QR card for each order. Scan it at every step of production, and your customer can follow the progress on their own phone. No more "update po?" messages.
 

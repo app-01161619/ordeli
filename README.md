@@ -1,4 +1,4 @@
-# Ordeli
+# Ordelook
 
 Orders, production tracking (with QR codes) and customer updates for made-to-order sellers.
 Static app + one Cloudflare Worker + Supabase.

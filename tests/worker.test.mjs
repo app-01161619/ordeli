@@ -173,3 +173,72 @@ test("assetlinks.json is built from variables and ignores malformed fingerprints
   assert.deepEqual(body[0].target.sha256_cert_fingerprints, [good]);
   assert.deepEqual(body[0].relation, ["delegate_permission/common.handle_all_urls"]);
 });
+
+// ---------------------------------------------------------------------------------------------
+// Push notifications: the name people see, and the contact address push services receive
+// ---------------------------------------------------------------------------------------------
+
+async function makePushFixtures() {
+  const vapid = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]);
+  const jwk = await crypto.subtle.exportKey("jwk", vapid.privateKey);
+  const toB64Url = (bytes) => Buffer.from(bytes).toString("base64url");
+  const fromB64Url = (text) => new Uint8Array(Buffer.from(text, "base64url"));
+  const publicRaw = new Uint8Array([4, ...fromB64Url(jwk.x), ...fromB64Url(jwk.y)]);
+  const device = await crypto.subtle.generateKey({ name: "ECDH", namedCurve: "P-256" }, true, ["deriveBits"]);
+  const devicePublic = new Uint8Array(await crypto.subtle.exportKey("raw", device.publicKey));
+  return {
+    vapidPublic: toB64Url(publicRaw),
+    vapidPrivate: jwk.d,
+    subscription: { id: "sub-1", endpoint: "https://push.example.test/send/abc", p256dh: toB64Url(devicePublic), auth_key: toB64Url(crypto.getRandomValues(new Uint8Array(16))) },
+    fromB64Url
+  };
+}
+
+async function sendPush(extraEnv = {}, body = { seller_id: USER_ID, body: "Payment received" }) {
+  const fixtures = await makePushFixtures();
+  const captured = { push: null, payloadWasEncrypted: false };
+  const original = globalThis.fetch;
+  globalThis.fetch = async (url, init = {}) => {
+    const target = String(url);
+    if (target.startsWith(`${BASE}/rest/v1/push_subscriptions`) && (init.method || "GET") === "GET") return Response.json([fixtures.subscription]);
+    if (target === fixtures.subscription.endpoint) { captured.push = { headers: init.headers, bytes: init.body?.length }; return new Response("", { status: 201 }); }
+    return new Response("{}", { status: 404 });
+  };
+  try {
+    const env = makeEnv({ VAPID_PUBLIC_KEY: fixtures.vapidPublic, VAPID_PRIVATE_KEY: fixtures.vapidPrivate, PUSH_TRIGGER_SECRET: "s3cret", ...extraEnv });
+    const request = new Request("https://ordelook.test/api/send-push", { method: "POST", headers: { "Content-Type": "application/json", "x-ordeli-push-secret": "s3cret" }, body: JSON.stringify(body) });
+    const response = await worker.fetch(request, env);
+    return { response, captured, fromB64Url: fixtures.fromB64Url };
+  } finally { globalThis.fetch = original; }
+}
+
+function vapidClaims(authorization, fromB64Url) {
+  const token = /t=([^,]+)/.exec(authorization)[1];
+  return JSON.parse(Buffer.from(fromB64Url(token.split(".")[1])).toString("utf8"));
+}
+
+test("push notifications go out with the new contact address by default", async () => {
+  const { response, captured, fromB64Url } = await sendPush();
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { sent: 1, stale_removed: 0, total: 1 });
+  assert.ok(captured.push, "the push reached the push service");
+  assert.ok(captured.push.bytes > 0, "the message is encrypted");
+  const claims = vapidClaims(captured.push.headers.Authorization, fromB64Url);
+  assert.equal(claims.sub, "mailto:support@ordelook.com");
+  assert.equal(claims.aud, "https://push.example.test");
+});
+
+test("the push contact address can be set, and a bad value falls back safely", async () => {
+  let result = await sendPush({ VAPID_SUBJECT: "mailto:help@ordelook.app" });
+  assert.equal(vapidClaims(result.captured.push.headers.Authorization, result.fromB64Url).sub, "mailto:help@ordelook.app");
+  result = await sendPush({ VAPID_SUBJECT: "https://ordelook.app/contact" });
+  assert.equal(vapidClaims(result.captured.push.headers.Authorization, result.fromB64Url).sub, "https://ordelook.app/contact");
+  result = await sendPush({ VAPID_SUBJECT: "not an address" });
+  assert.equal(vapidClaims(result.captured.push.headers.Authorization, result.fromB64Url).sub, "mailto:support@ordelook.com");
+});
+
+test("push notifications still require the shared secret the database sends", async () => {
+  const request = new Request("https://ordelook.test/api/send-push", { method: "POST", headers: { "Content-Type": "application/json", "x-ordeli-push-secret": "wrong" }, body: JSON.stringify({ seller_id: USER_ID, body: "x" }) });
+  const response = await worker.fetch(request, makeEnv({ PUSH_TRIGGER_SECRET: "s3cret" }));
+  assert.equal(response.status, 401);
+});

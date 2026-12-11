@@ -91,7 +91,7 @@ function progressPayload(done, total = 5) {
   return payload;
 }
 
-test("the page shows the shop's initials, the Ordeli logo, and a progress ring", async () => {
+test("the page shows the shop's initials, the Ordelook logo, and a progress ring", async () => {
   const { page, context, errors } = await openCustomer(progressPayload(3));
   assert.equal(await page.getAttribute("#trackingShopLogoWrap", "data-initials"), "KC");
   assert.equal(await page.locator(".tracking-brand .logo-badge svg").count(), 1);

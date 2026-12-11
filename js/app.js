@@ -52,7 +52,7 @@ function installInstructionsHtml() {
     return `<p><strong>Open this link in Safari first.</strong></p><p>On iPhone/iPad, adding an app to your Home Screen only works from Safari — not Chrome, Firefox, or other browsers.</p><ol><li>Copy this page's link.</li><li>Open Safari and paste the link.</li><li>Follow the Safari steps below.</li></ol>`;
   }
   if (p.isIOS && p.isSafari) {
-    return `<p>On iPhone/iPad, install from the Share menu:</p><ol><li>Tap the <strong>Share</strong> icon (square with an arrow) in Safari's toolbar.</li><li>Scroll down and tap <strong>Add to Home Screen</strong>.</li><li>Tap <strong>Add</strong> in the top corner.</li></ol><p>Ordeli will then open full-screen from your Home Screen, just like any other app.</p>`;
+    return `<p>On iPhone/iPad, install from the Share menu:</p><ol><li>Tap the <strong>Share</strong> icon (square with an arrow) in Safari's toolbar.</li><li>Scroll down and tap <strong>Add to Home Screen</strong>.</li><li>Tap <strong>Add</strong> in the top corner.</li></ol><p>Ordelook will then open full-screen from your Home Screen, just like any other app.</p>`;
   }
   if (p.isAndroid && p.isFirefox) {
     return `<p>On Android Firefox:</p><ol><li>Tap the menu (⋮) in the top right.</li><li>Tap <strong>Install</strong> (or <strong>Add to Home screen</strong>).</li></ol>`;
@@ -3914,7 +3914,7 @@ async function renderProductionWork(actor) {
 
 async function resolveProductionQr(scannedText) {
   const token = extractQrToken(scannedText);
-  if (!token) throw new Error("The scanned QR does not contain a valid Ordeli tracking token.");
+  if (!token) throw new Error("The scanned QR does not contain a valid Ordelook tracking token.");
   const { data, error } = await supabase.rpc("resolve_production_qr", { p_public_token: token });
   if (error) throw error;
   if (!data?.order_item_id) throw new Error("This QR is not assigned to an active production item.");
@@ -6758,7 +6758,7 @@ async function handleScannedQr(
     ) {
 
       throw new Error(
-        "The scanned QR does not contain a valid Ordeli tracking token."
+        "The scanned QR does not contain a valid Ordelook tracking token."
       );
 
     }
@@ -9483,7 +9483,7 @@ initializeOfflineFoundation();
 // If the PWA was opened directly from an existing service-worker cache, do not
 // depend on the browser firing an online/auth event to start rendering.
 queueMicrotask(() => {
-  renderApplication().catch(error => console.error("Ordeli startup failed:", error));
+  renderApplication().catch(error => console.error("Ordelook startup failed:", error));
 });
 
 window.addEventListener(
@@ -9648,7 +9648,7 @@ async function renderNotificationSettings() {
   const isOn = Boolean(subscription) && permission === "granted";
   enabledToggle.checked = isOn;
   categoryRows.hidden = !isOn;
-  if (hint) hint.textContent = permission === "denied" ? "Blocked in your browser settings. Enable it there first." : "Allow Ordeli to notify this device.";
+  if (hint) hint.textContent = permission === "denied" ? "Blocked in your browser settings. Enable it there first." : "Allow Ordelook to notify this device.";
 
   try {
     const seller = await getSeller(await (await getCurrentUser()).id);
@@ -9724,7 +9724,7 @@ function supportMailto(subject, body) {
 
 (() => {
   const link = $("settingsSupportLink");
-  const href = supportMailto("Ordeli support", "");
+  const href = supportMailto("Ordelook support", "");
   if (link && href) { link.href = href; link.hidden = false; }
 })();
 
@@ -9742,7 +9742,7 @@ async function deleteMyAccount() {
     ? `\n\nYou also have ${pending} unsynced offline action${pending === 1 ? "" : "s"} that will be lost. Let them sync first if you can.`
     : "";
   const proceed = await askConfirm(
-    "Delete your Ordeli account?\n\nThis permanently removes your shop, products, QR codes, orders, customers, payments, photos and team logins. It cannot be undone." + unsynced,
+    "Delete your Ordelook account?\n\nThis permanently removes your shop, products, QR codes, orders, customers, payments, photos and team logins. It cannot be undone." + unsynced,
     { danger: true, confirmText: "Continue", cancelText: "Keep my account" }
   );
   if (!proceed) return;
@@ -9775,13 +9775,13 @@ async function deleteMyAccount() {
       await clearLocalSellerCaches({ includeQueue: true, includeQr: true });
       try { await supabase.auth.signOut(); } catch (_) {}
       try { Object.keys(localStorage).filter((key) => /^sb-.+-auth-token$/.test(key)).forEach((key) => localStorage.removeItem(key)); } catch (_) {}
-      await openAppDialog({ title: "Account deleted", message: "Your Ordeli account and shop data were deleted. Thank you for using Ordeli.", showCancel: false });
+      await openAppDialog({ title: "Account deleted", message: "Your Ordelook account and shop data were deleted. Thank you for using Ordelook.", showCancel: false });
       navigate("login");
       return;
     }
 
     if (result.code === "disabled" || result.code === "not_installed") {
-      const href = supportMailto("Delete my Ordeli account", `Please delete my Ordeli account and all of its data.\n\nAccount email: ${session.user?.email || ""}`);
+      const href = supportMailto("Delete my Ordelook account", `Please delete my Ordelook account and all of its data.\n\nAccount email: ${session.user?.email || ""}`);
       if (href && await askConfirm("Instant deletion is not available yet. Send a deletion request to support by email instead?", { confirmText: "Write the email", cancelText: "Not now" })) {
         window.location.href = href;
       } else if (!href) {

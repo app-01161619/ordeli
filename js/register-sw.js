@@ -6,7 +6,7 @@ if ("serviceWorker" in navigator) {
 
   window.addEventListener("load", async () => {
     try {
-      const registration = await navigator.serviceWorker.register("./sw.js?v=2026-12-08-01");
+      const registration = await navigator.serviceWorker.register("./sw.js?v=2026-12-10-01");
       try { await registration.update(); } catch (_) {}
     } catch (_) {}
   });
@@ -24,7 +24,7 @@ if ("serviceWorker" in navigator) {
     banner.className = "ordeli-update-banner";
     banner.setAttribute("role", "status");
     const text = document.createElement("span");
-    text.textContent = "A new version of Ordeli is ready.";
+    text.textContent = "A new version of Ordelook is ready.";
     const button = document.createElement("button");
     button.type = "button";
     button.textContent = "Refresh";

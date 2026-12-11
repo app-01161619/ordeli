@@ -9,7 +9,7 @@
       const detail = error?.message ? ` ${error.message}` : "";
       message.textContent = `The app could not finish loading.${detail}`;
     }
-    console.error("Ordeli application boot failed:", error);
+    console.error("Ordelook application boot failed:", error);
   };
 
   const timeoutId = window.setTimeout(() => {
@@ -19,7 +19,7 @@
     }
   }, 10000);
 
-  import("./app.js?v=2026-12-08-01")
+  import("./app.js?v=2026-12-10-01")
     .then(() => {
       window.clearTimeout(timeoutId);
     })

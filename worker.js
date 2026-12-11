@@ -249,7 +249,15 @@ async function hkdf(salt, ikm, info, length) {
   return okm.slice(0, length);
 }
 
-async function signVapidJwt(audience, vapidPublicKeyB64, vapidPrivateKeyB64) {
+// Push services may contact this address if your server misbehaves. Set VAPID_SUBJECT to a real
+// mailto: or https: address you control (for example mailto:support@ordelook.com).
+const DEFAULT_VAPID_SUBJECT = "mailto:support@ordelook.com";
+function vapidSubject(env) {
+  const value = String(env?.VAPID_SUBJECT || "").trim();
+  return /^(mailto:[^\s@]+@[^\s@]+|https:\/\/\S+)$/.test(value) ? value : DEFAULT_VAPID_SUBJECT;
+}
+
+async function signVapidJwt(audience, vapidPublicKeyB64, vapidPrivateKeyB64, subject = DEFAULT_VAPID_SUBJECT) {
   const publicBytes = b64urlToBytes(vapidPublicKeyB64);
   const x = publicBytes.slice(1, 33);
   const y = publicBytes.slice(33, 65);
@@ -260,7 +268,7 @@ async function signVapidJwt(audience, vapidPublicKeyB64, vapidPrivateKeyB64) {
   const privateKey = await crypto.subtle.importKey("jwk", jwk, { name: "ECDSA", namedCurve: "P-256" }, false, ["sign"]);
 
   const header = { typ: "JWT", alg: "ES256" };
-  const claims = { aud: audience, exp: Math.floor(Date.now() / 1000) + 12 * 3600, sub: "mailto:support@ordeli.app" };
+  const claims = { aud: audience, exp: Math.floor(Date.now() / 1000) + 12 * 3600, sub: subject };
   const encoder = new TextEncoder();
   const unsigned = `${bytesToB64url(encoder.encode(JSON.stringify(header)))}.${bytesToB64url(encoder.encode(JSON.stringify(claims)))}`;
   const signature = new Uint8Array(await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, privateKey, encoder.encode(unsigned)));
@@ -304,7 +312,7 @@ async function sendWebPush(subscription, payloadObj, env) {
 
   const endpointUrl = new URL(subscription.endpoint);
   const audience = `${endpointUrl.protocol}//${endpointUrl.host}`;
-  const jwt = await signVapidJwt(audience, vapidPublic, vapidPrivate);
+  const jwt = await signVapidJwt(audience, vapidPublic, vapidPrivate, vapidSubject(env));
   const body = await encryptPushPayload(new TextEncoder().encode(JSON.stringify(payloadObj)), subscription.p256dh, subscription.auth_key);
 
   return fetch(subscription.endpoint, {
@@ -339,7 +347,7 @@ async function handleSendPush(request, env) {
 
   const body = await request.json().catch(() => null);
   const sellerId = String(body?.seller_id || "");
-  const title = String(body?.title || "Ordeli").slice(0, 120);
+  const title = String(body?.title || "Ordelook").slice(0, 120);
   const message = String(body?.body || "").slice(0, 500);
   const url = String(body?.url || "/");
   if (!sellerId || !message) return json({ error: "seller_id and body are required." }, 400);

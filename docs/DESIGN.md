@@ -1,9 +1,9 @@
-# Ordeli design system
+# Ordelook design system
 
 A short guide to how the look is built, so it stays consistent when you add things.
 
 ## The idea
-Ordeli is for people who make things (mugs, shirts, invitations, cakes), so it should feel warm, a little playful and trustworthy, not like a gray spreadsheet. The default look is **Ube** (purple yam) with a **mango** highlight, both familiar Filipino flavors. Every shop can pick a different color theme.
+Ordelook is for people who make things (mugs, shirts, invitations, cakes), so it should feel warm, a little playful and trustworthy, not like a gray spreadsheet. The default look is **Ube** (purple yam) with a **mango** highlight, both familiar Filipino flavors. Every shop can pick a different color theme.
 
 ## Color themes
 Defined once, in `js/theme.js` (`PALETTES`). Each theme has a light and a dark version.

@@ -1,4 +1,4 @@
-# Ordeli launch checklist
+# Ordelook launch checklist
 
 Work through this top to bottom. Part 1 makes the website ready for real shops. Part 2 puts it on Google Play.
 Everything marked **(you)** needs your accounts or a decision. The code changes are already done.
@@ -24,17 +24,40 @@ in-app account deletion will not work until it has been run.
 
 ### 2. Fill in `js/config.js` **(you)**
 ```js
-publicOrigin: "https://app.yourdomain.com",   // your final web address, no trailing slash
-supportEmail: "help@yourdomain.com",          // shown on the legal pages and in Settings
-businessName: "Your Business Name"            // shown on the legal pages
+publicOrigin: "https://ordelook.app",     // your final web address, no trailing slash
+supportEmail: "support@ordelook.com",     // shown on the legal pages and in Settings
+businessName: "Ordelook"                  // shown on the legal pages
 ```
-`supportEmail` is required by Google Play (privacy policy and deletion page must show a way to reach you).
+Only fill in `publicOrigin` once `ordelook.app` really opens your app (step 3). A printed QR card keeps the address it was printed with.
+`supportEmail` is required by Google Play (the privacy policy and deletion page must show a way to reach you).
 
-### 3. Get your own domain **(you)**
-1. Cloudflare Dashboard, **Workers & Pages**, your `ordeli` worker, **Settings**, **Domains & Routes**, **Add**, **Custom domain**.
-2. Use something short, because it is printed on every card, for example `track.yourshop.ph`.
-3. Supabase Dashboard, **Authentication**, **URL Configuration**: add the new address to **Site URL** and **Redirect URLs** so sign-in keeps working.
-4. **Keep the old `workers.dev` address enabled.** Cards printed earlier still point to it.
+### 3. Buy the domains and connect them **(you)**
+You plan to buy **ordelook.app** and **ordelook.com**. A good way to use both:
+- **ordelook.app is the app and the QR cards.** It is short, so printed links stay tidy (`ordelook.app/t/...`). `.app` addresses only work over HTTPS, which Cloudflare provides.
+- **ordelook.com is email and the front door.** Use `support@ordelook.com` as your contact address and send `ordelook.com` visitors to `ordelook.app` (or put a simple landing page there).
+
+Steps:
+1. Register both names at any registrar, then add them to Cloudflare (it shows the two nameservers to set at your registrar).
+2. Cloudflare Dashboard, **Workers & Pages**, your worker, **Settings**, **Domains & Routes**, **Add**, **Custom domain**: add `ordelook.app`.
+3. In Cloudflare, redirect `ordelook.com` to `https://ordelook.app` (**Rules**, **Redirect Rules**). If you like, forward `support@ordelook.com` to your own inbox (**Email**, **Email Routing**).
+4. Supabase Dashboard, **Authentication**, **URL Configuration**: add `https://ordelook.app` to **Site URL** and **Redirect URLs** so sign-in keeps working.
+5. **Keep the old `workers.dev` address enabled.** Anything printed earlier still points to it.
+
+### 3a. Places outside the code that may still say the old name **(you)**
+1. **Google sign-in.** Google Cloud Console, **APIs & Services**, **OAuth consent screen**: set the app name to **Ordelook** and add `ordelook.app` as an authorized domain. People see this name on "Continue with Google".
+2. **Supabase emails.** If you customized the sign-up or password-reset emails (**Authentication**, **Email Templates**), change the name there.
+3. **Database text.** Customer SMS drafts and notification titles are built by database functions that are not in this repository. Find any that still say the old name by running this in the SQL Editor:
+   ```sql
+   select f.proname as function_name
+   from (select p.oid, p.proname
+         from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+         where n.nspname = 'public' and p.prokind = 'f' offset 0) f
+   where pg_get_functiondef(f.oid) ilike '%ordeli%'
+   order by 1;
+   ```
+   If it returns rows, send me their names (or the export from step 6) and I will write the replacements.
+4. **The Cloudflare worker name.** `wrangler.jsonc` still names the worker `ordeli`. That is fine and invisible to users. Renaming it would create a *new* worker, and you would have to copy every variable and secret across, so only do it if you want the `workers.dev` address to match.
+5. **Anything already printed or shared** with the old name.
 
 ### 4. Set the worker variables **(you)**
 Cloudflare, your worker, **Settings**, **Variables and Secrets**. Existing variables (Supabase keys, push keys) stay as they are. Add:
@@ -44,6 +67,7 @@ Cloudflare, your worker, **Settings**, **Variables and Secrets**. Existing varia
 | `ENABLE_ACCOUNT_DELETION` | `true` (only after step 7) | In-app "Delete my account" |
 | `ANDROID_PACKAGE_NAME` | the package id you choose in Part 2 | Opening the app without a browser bar |
 | `ANDROID_SHA256_FINGERPRINTS` | one or more fingerprints, comma separated | Same |
+| `VAPID_SUBJECT` | `mailto:support@ordelook.com` (this is the default) | The contact address push services get with notifications |
 
 ### 5. Deploy and check **(you)**
 Run `node scripts/bump-version.mjs` first (it changes the cache version so installed apps update), then deploy the way you normally do. Open each of these:
@@ -93,7 +117,7 @@ The app currently fetches five open-source libraries from public CDNs. Hosting t
 ### 10. Build the Android package **(you)**
 Easiest route: **PWABuilder** (https://www.pwabuilder.com).
 1. Enter your live web address, then **Package for stores, Android**.
-2. Choose a **package id** you will keep forever, for example `ph.yourshop.ordeli` (it cannot be changed after publishing).
+2. Choose a **package id** you will keep forever, for example `app.ordelook.android` (it cannot be changed after publishing).
 3. Turn on **notification delegation** so order notifications keep working.
 4. Let it create a signing key and **store the key file and both passwords somewhere safe** (a password manager plus an offline copy).
 5. Download the package. You get a signed `.aab` file for Google Play.
@@ -115,7 +139,7 @@ Everything is ready in `docs/PLAY_STORE_LISTING.md` (text) and `store-assets/` (
 ### 13. Answer the Play Console forms **(you)**
 - **Privacy policy:** `https://yourdomain/privacy.html`
 - **Account deletion:** in-app path is Settings, Privacy & account. Web link: `https://yourdomain/delete-account.html`
-- **App access:** Ordeli needs a sign-in, so give the reviewers a demo login. Create a seller account called something like `play-review@yourdomain` with a few sample products and orders, and paste the credentials here.
+- **App access:** Ordelook needs a sign-in, so give the reviewers a demo login. Create a seller account called something like `play-review@yourdomain` with a few sample products and orders, and paste the credentials here.
 - **Data safety, content rating, target audience (18+), ads (none):** see `docs/PLAY_STORE_LISTING.md` for suggested answers. Answer from the real app, and re-check against Google's current wording.
 
 ### 14. Release **(you)**
